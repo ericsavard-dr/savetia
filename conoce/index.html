@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SaVetia: administración veterinaria</title>
+<meta name="claude:search" content="Página de presentación de SaVetia, software chileno de administración para clínicas veterinarias. Muestra la agenda, la ficha clínica, la caja, el hospital y el portal del tutor con capturas de la app, e invita a probarla gratis por tiempo limitado. Fondo calipso y petróleo con titulares grandes y gruesos. También: landing page, sitio web de software veterinario.">
+<meta name="description" content="Agenda, fichas, caja, inventario, hospital y portal para tutores en un solo lugar. Funciona sin internet. Prueba gratis por tiempo limitado.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_CL">
+<meta property="og:title" content="SaVetia: toda tu clínica veterinaria en un solo lugar">
+<meta property="og:description" content="Agenda, fichas, caja, inventario, hospital y portal para tutores. Prueba gratis por tiempo limitado.">
+<meta property="og:image" content="https://ericsavard-dr.github.io/savetia/conoce/img/compartir.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f3346">
+<link rel="icon" href="img/icono-192.png">
+<link rel="preload" href="letras/raleway.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header class="barra">
+  <a class="marca" href="#inicio"><img src="img/savetia-icono.svg" alt="" width="40" height="40">SaVetia</a>
+  <nav aria-label="Secciones"><a href="#un-registro">Cómo funciona</a><a href="#portal">Portal del tutor</a><a href="#incluye">Qué incluye</a><a href="#preguntas">Preguntas</a></nav>
+  <a class="btn" href="https://ericsavard-dr.github.io/savetia/">Entrar a la app</a>
+</header>
+
+<main id="inicio">
+<section class="hero">
+  <div class="hero-texto">
+    <h1>Toda tu clínica veterinaria en un solo lugar</h1>
+    <p>Agenda, fichas, caja, inventario y hospital conectados entre sí. Sigue funcionando aunque se corte internet.</p>
+    <div class="acciones"><a class="btn claro" href="https://ericsavard-dr.github.io/savetia/">Probar gratis</a><a class="enlace" href="#un-registro">Ver cómo funciona</a></div>
+    <p class="nota">Gratis por tiempo limitado, mientras reunimos opiniones para mejorarla.</p>
+  </div>
+  <div class="equipos">
+    <img class="pc" src="img/agenda.webp" width="1600" height="1000" alt="Agenda del día en SaVetia, con las horas de dos veterinarios">
+    <img class="cel" src="img/portal.webp" width="780" height="1600" alt="Portal del tutor en el celular, con las citas y vacunas de Luna">
+  </div>
+</section>
+
+<section class="registro" id="un-registro">
+  <div class="cabeza"><h2>Pones una vacuna. Lo demás queda hecho.</h2>
+  <p>Eliges la vacuna del inventario y guardas una sola vez. SaVetia la lleva a los cuatro lugares donde hay que anotarla.</p></div>
+  <div class="flujo">
+    <div class="origen"><span>Luna, 3 años</span><b>Vacuna óctuple</b><small>Lote A123, próxima dosis en un año</small></div>
+    <ol>
+      <li><b>Ficha y carnet</b><span>Queda en el historial y en el carnet en PDF.</span></li>
+      <li><b>Inventario</b><span>Se descuenta la dosis de su lote.</span></li>
+      <li><b>Cuenta</b><span>Se agrega con tu precio, lista para cobrar.</span></li>
+      <li><b>Recordatorio</b><span>El tutor recibe un correo el día antes de la próxima dosis.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="vistas" id="por-dentro">
+  <div class="cabeza"><h2>Mírala por dentro</h2><p>Capturas de la app con datos de ejemplo de una clínica ficticia.</p></div>
+  <div class="fichas-tab" role="tablist" aria-label="Partes de la app">
+    <button role="tab" id="t-ficha" aria-controls="p-ficha" aria-selected="true">Ficha clínica</button>
+    <button role="tab" id="t-hospital" aria-controls="p-hospital" aria-selected="false" tabindex="-1">Hospital</button>
+    <button role="tab" id="t-caja" aria-controls="p-caja" aria-selected="false" tabindex="-1">Caja</button>
+    <button role="tab" id="t-inventario" aria-controls="p-inventario" aria-selected="false" tabindex="-1">Inventario</button>
+    <button role="tab" id="t-panel" aria-controls="p-panel" aria-selected="false" tabindex="-1">Panel del dueño</button>
+  </div>
+  <figure role="tabpanel" id="p-ficha" aria-labelledby="t-ficha"><figcaption>Consultas, vacunas, exámenes y recetas de cada paciente. Marcas lo que encuentras en un mapa del cuerpo y en el odontograma.</figcaption><img src="img/ficha.webp" width="1600" height="1000" alt="Ficha clínica de Luna"></figure>
+  <figure role="tabpanel" id="p-hospital" aria-labelledby="t-hospital" hidden><figcaption>Quién está internado, qué tratamiento toca ahora y el último control de cada uno. Las cirugías llevan su consentimiento firmado.</figcaption><img loading="lazy" src="img/hospital.webp" width="1600" height="1000" alt="Pacientes hospitalizados y en UCI"></figure>
+  <figure role="tabpanel" id="p-caja" aria-labelledby="t-caja" hidden><figcaption>Registras cada pago en efectivo, tarjeta o transferencia, ves quién quedó debiendo y cierras el día con todo sumado.</figcaption><img loading="lazy" src="img/caja.webp" width="1600" height="1000" alt="Cuentas abiertas en la caja"></figure>
+  <figure role="tabpanel" id="p-inventario" aria-labelledby="t-inventario" hidden><figcaption>Stock por lote y fecha de vencimiento, con aviso cuando algo se está acabando o está por vencer.</figcaption><img loading="lazy" src="img/inventario.webp" width="1600" height="1000" alt="Inventario y precios"></figure>
+  <figure role="tabpanel" id="p-panel" aria-labelledby="t-panel" hidden><figcaption>Ingresos del mes, ventas por servicio y por profesional, deudas y alertas, sin armar planillas.</figcaption><img loading="lazy" src="img/panel.webp" width="1600" height="1000" alt="Panel gerencial con ingresos y ventas"></figure>
+</section>
+
+<section class="video" id="video">
+  <div><h2>SaVetia en un minuto</h2><p>Qué se le escapa a una clínica cada día y cómo lo resuelve la app. Tiene voz, así que sube el volumen.</p></div>
+  <video controls playsinline preload="none" poster="img/video.jpg" width="1080" height="1920"><source src="video/savetia.mp4" type="video/mp4"></video>
+</section>
+
+<section class="portal" id="portal">
+  <img src="img/portal.webp" loading="lazy" width="780" height="1600" alt="Portal del tutor con los datos de Luna">
+  <div>
+    <h2>Tus clientes también tienen su versión</h2>
+    <p>Cada tutor entra con su correo y ve a sus mascotas desde el celular. Menos llamadas para preguntar cuándo toca la vacuna.</p>
+    <dl>
+      <div><dt>Historial y carnet</dt><dd>Consultas, exámenes y vacunas, con recetas y carnet para descargar.</dd></div>
+      <div><dt>Pedir hora</dt><dd>Propone día y horario, y tu equipo lo confirma.</dd></div>
+      <div><dt>Aceptar presupuestos</dt><dd>Los revisa y responde sin tener que ir a la clínica.</dd></div>
+      <div><dt>Bianca, la asistente</dt><dd>Guías paso a paso para encontrar información y saber cuándo un síntoma es urgente.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="sinred">
+  <div><h2>¿Se cortó internet? Sigue atendiendo.</h2>
+  <p>Cada equipo guarda una copia de los datos de tu clínica. Agendas, atiendes y registras igual, y todo se sube solo cuando vuelve la conexión.</p></div>
+  <ul aria-label="Ejemplo de sincronización"><li><b>10:05</b>Sin conexión<span>Trabajando con la copia local</span></li><li><b>10:40</b>3 cambios por subir<span>Una consulta, una vacuna y una cita</span></li><li class="ok"><b>11:10</b>Al día<span>Todo el equipo ve lo mismo</span></li></ul>
+</section>
+
+<section class="incluye" id="incluye">
+  <div class="cabeza"><h2>Qué incluye la prueba</h2><p>Todo. No hay funciones bloqueadas ni te pedimos una tarjeta.</p></div>
+  <div class="grupos">
+    <div><h3>Atención</h3><ul><li>Agenda por día, semana y mes</li><li>Ficha clínica</li><li>Mapa del cuerpo y odontograma</li><li>Recetas y órdenes firmadas, con QR para verificarlas</li><li>Laboratorio e imagenología</li></ul></div>
+    <div><h3>Hospital y peluquería</h3><ul><li>Hospitalización y UCI</li><li>Cirugías con consentimiento firmado</li><li>Peluquería, desde la hora hasta el retiro</li></ul></div>
+    <div><h3>Administración</h3><ul><li>Caja y cuentas por cobrar</li><li>Inventario con lotes y vencimientos</li><li>Compras a proveedores</li><li>Turnos del equipo</li><li>Auditoría de quién hizo qué</li></ul></div>
+    <div><h3>Clientes</h3><ul><li>Portal del tutor</li><li>Recordatorios por correo</li><li>Presupuestos</li><li>Mensajes de WhatsApp listos para enviar con un toque</li><li>Puntos para clientes frecuentes</li></ul></div>
+  </div>
+</section>
+
+<section class="empezar">
+  <div class="cabeza"><h2>Empieza hoy</h2></div>
+  <ol>
+    <li><b>Crea tu cuenta</b><span>Entra a la app, elige «Crear una cuenta» y confirma tu correo.</span></li>
+    <li><b>Registra tu clínica</b><span>Pon tu nombre, tu logo y tus precios.</span></li>
+    <li><b>Invita a tu equipo</b><span>Cada persona entra con su correo y su rol.</span></li>
+  </ol>
+</section>
+
+<section class="preguntas" id="preguntas">
+  <div class="cabeza"><h2>Preguntas frecuentes</h2></div>
+  <div>
+    <details open><summary>¿Cuánto dura la prueba gratis?</summary><p>Todavía no tiene fecha de término. Estamos reuniendo opiniones y estadísticas de uso para mejorar SaVetia.</p></details>
+    <details><summary>¿En qué equipos funciona?</summary><p>En computador, Android, iPhone y iPad. Se abre en el navegador y se puede instalar como una app. La primera vez en cada equipo necesitas internet.</p></details>
+    <details><summary>¿Quién puede ver los datos de mi clínica?</summary><p>Tu equipo, según el rol de cada persona. Las demás clínicas no pueden ver tus fichas, y cada tutor ve solo a sus propias mascotas.</p></details>
+    <details><summary>¿Emite boletas?</summary><p>No por ahora. Entrega un comprobante interno en PDF, y la boleta la sigues emitiendo como hasta hoy.</p></details>
+    <details><summary>¿Cómo los contacto?</summary><p>Escríbenos a <a href="mailto:savetia.app@gmail.com">savetia.app@gmail.com</a>. Te ayudamos a dejar SaVetia funcionando en tu clínica.</p></details>
+    <details><summary>¿Mis clientes pueden pagar en línea?</summary><p>Todavía no. Pagan en tu clínica como siempre y tú registras el pago en la caja.</p></details>
+  </div>
+</section>
+
+<section class="cierre">
+  <img src="img/savetia-icono.svg" alt="" width="120" height="120" loading="lazy">
+  <h2>Prueba SaVetia en tu clínica</h2>
+  <a class="btn claro" href="https://ericsavard-dr.github.io/savetia/">Crear mi cuenta gratis</a>
+  <p>¿Prefieres que te ayudemos? Escríbenos a <a href="mailto:savetia.app@gmail.com">savetia.app@gmail.com</a></p>
+</section>
+</main>
+<footer><span>SaVetia, administración veterinaria. Creada en Chile junto a una clínica veterinaria.</span><a href="mailto:savetia.app@gmail.com">savetia.app@gmail.com</a><a href="https://ericsavard-dr.github.io/savetia/">Entrar a la app</a></footer>
+<script src="pagina.js"></script>
+</body>
+</html>
