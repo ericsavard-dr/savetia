@@ -1,3 +1,27 @@
+// Portada: dos segundos con el logo grande y después cada parte vuela a su lugar en la barra.
+{
+  const raiz = document.documentElement, portada = document.querySelector('.portada');
+  let ido = false;
+  const terminar = () => { raiz.classList.remove('intro'); portada.remove(); };
+  const volar = () => {
+    if (ido) return;
+    ido = true;
+    const opciones = { duration: 800, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' };
+    const vuelos = [['.portada-v', '.marca > img'], ['.portada-nombre', '.marca-nombre']].map(([de, a]) => {
+      const e = document.querySelector(de);
+      e.style.animation = 'none';
+      const x = e.getBoundingClientRect(), y = document.querySelector(a).getBoundingClientRect();
+      e.style.transformOrigin = '0 0';
+      return e.animate([{ transform: 'none' }, { transform: `translate(${y.left - x.left}px,${y.top - x.top}px) scale(${y.width / x.width},${y.height / x.height})` }], opciones).finished;
+    });
+    document.querySelector('.portada-desc').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
+    portada.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, delay: 150, fill: 'forwards', pseudoElement: '::before' });
+    Promise.all(vuelos).then(terminar, terminar);
+  };
+  if (!raiz.classList.contains('intro')) portada.remove();
+  else { portada.addEventListener('click', volar); addEventListener('keydown', volar, { once: true }); setTimeout(volar, 2000); }
+}
+
 // Pestañas de "Mírala por dentro": clic, flechas izquierda y derecha.
 {
   const tabs = [...document.querySelectorAll('[role=tab]')];
