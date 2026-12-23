@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
+<div class="marca-agua" aria-hidden="true"><img src="img/marca-agua.svg" alt="" width="724" height="680"></div>
 <header class="barra">
   <a class="marca" href="#inicio"><img src="img/savetia-icono.svg" alt="" width="40" height="40">SaVetia</a>
   <nav aria-label="Secciones"><a href="#un-registro">Cómo funciona</a><a href="#portal">Portal del tutor</a><a href="#incluye">Funciones</a><a href="#preguntas">Preguntas</a></nav>
@@ -31,12 +32,12 @@
   <div class="hero-texto">
     <h1>Toda tu clínica veterinaria en un solo lugar</h1>
     <p>Agenda, fichas, caja, inventario y hospital conectados entre sí. Sigue funcionando aunque se corte internet.</p>
-    <div class="acciones"><a class="btn claro" href="https://ericsavard-dr.github.io/savetia/">Probar gratis</a><a class="enlace" href="#un-registro">Ver cómo funciona</a></div>
+    <div class="acciones"><a class="btn grande" href="https://ericsavard-dr.github.io/savetia/">Probar gratis</a><a class="enlace" href="#un-registro">Ver cómo funciona</a></div>
     <p class="nota">Prueba gratis por tiempo limitado, con agenda, fichas y recordatorios.</p>
   </div>
   <div class="equipos">
     <img class="pc" src="img/agenda.webp" width="1600" height="1000" alt="Agenda del día en SaVetia, con las horas de dos veterinarios">
-    <img class="cel" src="img/portal.webp" width="780" height="1600" alt="Portal del tutor en el celular, con las citas y vacunas de Luna">
+    <div class="celu" data-demo="hero"><div class="pantalla"><img src="img/cel/hero-1.webp" width="640" height="1313" alt="Agenda en el celular: se toca la cita de Luna y se abre su ficha"><i class="dedo"></i></div></div>
   </div>
 </section>
 
@@ -44,7 +45,7 @@
   <div class="cabeza"><h2>Pones una vacuna. Lo demás queda hecho.</h2>
   <p>Eliges la vacuna del inventario y guardas una sola vez. SaVetia la lleva a los cuatro lugares donde hay que anotarla.</p></div>
   <div class="flujo">
-    <div class="origen"><span>Luna, 3 años</span><b>Vacuna óctuple</b><small>Lote A123, próxima dosis en un año</small></div>
+    <div class="celu" data-demo="vacuna"><div class="pantalla"><img src="img/cel/vacuna-1.webp" width="640" height="1313" alt="Registro de una vacuna óctuple para Luna desde el celular" loading="lazy"><i class="dedo"></i></div></div>
     <ol>
       <li><b>Ficha y carnet</b><span>Queda en el historial y en el carnet en PDF.</span></li>
       <li><b>Inventario</b><span>Se descuenta la dosis de su lote.</span></li>
@@ -63,11 +64,11 @@
     <button role="tab" id="t-inventario" aria-controls="p-inventario" aria-selected="false" tabindex="-1">Inventario</button>
     <button role="tab" id="t-panel" aria-controls="p-panel" aria-selected="false" tabindex="-1">Panel del dueño</button>
   </div>
-  <figure role="tabpanel" id="p-ficha" aria-labelledby="t-ficha"><figcaption>Consultas, vacunas, exámenes y recetas de cada paciente. Marcas lo que encuentras en un mapa del cuerpo y en el odontograma.</figcaption><img src="img/ficha.webp" width="1600" height="1000" alt="Ficha clínica de Luna"></figure>
-  <figure role="tabpanel" id="p-hospital" aria-labelledby="t-hospital" hidden><figcaption>Quién está internado, qué tratamiento toca ahora y el último control de cada uno. Las cirugías llevan su consentimiento firmado.</figcaption><img loading="lazy" src="img/hospital.webp" width="1600" height="1000" alt="Pacientes hospitalizados y en UCI"></figure>
-  <figure role="tabpanel" id="p-caja" aria-labelledby="t-caja" hidden><figcaption>Registras cada pago en efectivo, tarjeta o transferencia, ves quién quedó debiendo y cierras el día con todo sumado.</figcaption><img loading="lazy" src="img/caja.webp" width="1600" height="1000" alt="Cuentas abiertas en la caja"></figure>
-  <figure role="tabpanel" id="p-inventario" aria-labelledby="t-inventario" hidden><figcaption>Stock por lote y fecha de vencimiento, con aviso cuando algo se está acabando o está por vencer.</figcaption><img loading="lazy" src="img/inventario.webp" width="1600" height="1000" alt="Inventario y precios"></figure>
-  <figure role="tabpanel" id="p-panel" aria-labelledby="t-panel" hidden><figcaption>Ingresos del mes, ventas por servicio y por profesional, deudas y alertas, sin armar planillas.</figcaption><img loading="lazy" src="img/panel.webp" width="1600" height="1000" alt="Panel gerencial con ingresos y ventas"></figure>
+  <figure role="tabpanel" id="p-ficha" aria-labelledby="t-ficha"><figcaption>Consultas, vacunas, exámenes y recetas de cada paciente. Marcas lo que encuentras en un mapa del cuerpo y en el odontograma.</figcaption><div class="par"><img class="ancha" src="img/ficha.webp" width="1600" height="1000" alt="Ficha clínica de Luna"><div class="celu" data-demo="ficha"><div class="pantalla"><img src="img/cel/ficha-1.webp" width="640" height="1313" alt="Ficha de Luna en el celular: consulta, mapa del cuerpo y odontograma" loading="lazy"><i class="dedo"></i></div></div></div></figure>
+  <figure role="tabpanel" id="p-hospital" aria-labelledby="t-hospital" hidden><figcaption>Quién está internado, qué tratamiento toca ahora y el último control de cada uno. Las cirugías llevan su consentimiento firmado.</figcaption><div class="par"><img class="ancha" loading="lazy" src="img/hospital.webp" width="1600" height="1000" alt="Pacientes hospitalizados y en UCI"><div class="celu" data-demo="hospital"><div class="pantalla"><img src="img/cel/hospital-1.webp" width="640" height="1313" alt="Hospital en el celular: se abre a Rocky y se marca un tratamiento" loading="lazy"><i class="dedo"></i></div></div></div></figure>
+  <figure role="tabpanel" id="p-caja" aria-labelledby="t-caja" hidden><figcaption>Registras cada pago en efectivo, tarjeta o transferencia, ves quién quedó debiendo y cierras el día con todo sumado.</figcaption><div class="par"><img class="ancha" loading="lazy" src="img/caja.webp" width="1600" height="1000" alt="Cuentas abiertas en la caja"><div class="celu" data-demo="caja"><div class="pantalla"><img src="img/cel/caja-1.webp" width="640" height="1313" alt="Caja en el celular: se abre una cuenta y se registra el pago" loading="lazy"><i class="dedo"></i></div></div></div></figure>
+  <figure role="tabpanel" id="p-inventario" aria-labelledby="t-inventario" hidden><figcaption>Stock por lote y fecha de vencimiento, con aviso cuando algo se está acabando o está por vencer.</figcaption><div class="par"><img class="ancha" loading="lazy" src="img/inventario.webp" width="1600" height="1000" alt="Inventario y precios"><div class="celu" data-demo="inventario"><div class="pantalla"><img src="img/cel/inventario-1.webp" width="640" height="1313" alt="Inventario en el celular: se abren las alertas de stock" loading="lazy"><i class="dedo"></i></div></div></div></figure>
+  <figure role="tabpanel" id="p-panel" aria-labelledby="t-panel" hidden><figcaption>Ingresos del mes, ventas por servicio y por profesional, deudas y alertas, sin armar planillas.</figcaption><div class="par"><img class="ancha" loading="lazy" src="img/panel.webp" width="1600" height="1000" alt="Panel gerencial con ingresos y ventas"><div class="celu" data-demo="panel"><div class="pantalla"><img src="img/cel/panel-2.webp" width="640" height="1313" alt="Panel en el celular: ingresos por mes y ventas por profesional" loading="lazy"><i class="dedo"></i></div></div></div></figure>
 </section>
 
 <section class="video" id="video">
@@ -76,7 +77,7 @@
 </section>
 
 <section class="portal" id="portal">
-  <img src="img/portal.webp" loading="lazy" width="780" height="1600" alt="Portal del tutor con los datos de Luna">
+  <div class="celu" data-demo="portal"><div class="pantalla"><img src="img/cel/portal-1.webp" width="640" height="1313" alt="Portal del tutor: se pide una hora para Luna y se abre a Bianca" loading="lazy"><i class="dedo"></i></div></div>
   <div>
     <h2>Tus clientes también tienen su versión</h2>
     <p>Cada tutor entra con su correo y ve a sus mascotas desde el celular. Menos llamadas para preguntar cuándo toca la vacuna.</p>
@@ -90,9 +91,10 @@
 </section>
 
 <section class="sinred">
-  <div><h2>¿Se cortó internet? Sigue atendiendo.</h2>
-  <p>Cada equipo guarda una copia de los datos de tu clínica. Agendas, atiendes y registras igual, y todo se sube solo cuando vuelve la conexión.</p></div>
-  <ul aria-label="Ejemplo de sincronización"><li><b>10:05</b>Sin conexión<span>Trabajando con la copia local</span></li><li><b>10:40</b>3 cambios por subir<span>Una consulta, una vacuna y una cita</span></li><li class="ok"><b>11:10</b>Al día<span>Todo el equipo ve lo mismo</span></li></ul>
+  <div class="celu" data-demo="sinred"><div class="pantalla"><img src="img/cel/hero-1.webp" width="640" height="1313" alt="Agenda en el celular mientras se corta y vuelve la conexión" loading="lazy"><span class="red" aria-hidden="true">Sin conexión · trabajando con la copia local</span><i class="dedo"></i></div></div>
+  <div class="sinred-texto"><h2>¿Se cortó internet? Sigue atendiendo.</h2>
+  <p>Cada equipo guarda una copia de los datos de tu clínica. Agendas, atiendes y registras igual, y todo se sube solo cuando vuelve la conexión.</p>
+  <ul aria-label="Ejemplo de sincronización"><li><b>10:05</b>Sin conexión<span>Trabajando con la copia local</span></li><li><b>10:40</b>3 cambios por subir<span>Una consulta, una vacuna y una cita</span></li><li class="ok"><b>11:10</b>Al día<span>Todo el equipo ve lo mismo</span></li></ul></div>
 </section>
 
 <section class="incluye" id="incluye">
@@ -128,9 +130,8 @@
 </section>
 
 <section class="cierre">
-  <img src="img/savetia-icono.svg" alt="" width="120" height="120" loading="lazy">
   <h2>Prueba SaVetia en tu clínica</h2>
-  <a class="btn claro" href="https://ericsavard-dr.github.io/savetia/">Crear mi cuenta gratis</a>
+  <a class="btn grande" href="https://ericsavard-dr.github.io/savetia/">Crear mi cuenta gratis</a>
   <p>¿Prefieres que te ayudemos? Escríbenos a <a href="mailto:savetia.app@gmail.com">savetia.app@gmail.com</a></p>
 </section>
 </main>
