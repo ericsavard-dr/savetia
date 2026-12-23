@@ -26,6 +26,24 @@ section{padding:clamp(56px,8vw,104px) var(--lado)}
 
 .barra{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:28px;padding:10px var(--lado);background:#fff;border-bottom:1px solid var(--linea)}
 .marca{display:flex;align-items:center;gap:8px;font:28px/1 "DM Serif Display",Georgia,serif;text-decoration:none;margin-right:auto}
+.marca-rubro{display:flex;align-items:center;gap:10px;font:600 17px/1.15 Figtree,system-ui,sans-serif;color:var(--petroleo);margin-left:2px}
+.marca-rubro::before{content:"|";font-weight:300;font-size:26px;line-height:1;color:var(--calipso)}
+.barra .btn{flex:none}
+
+/* Portada: el logo aparece grande y luego vuela a la esquina. */
+.portada{display:none}
+.intro{overflow:hidden}
+.intro .portada{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;animation:portada-fin 0s 6s forwards}
+.portada::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle at 50% 42%,#fff 30%,#eef6f8)}
+.portada-v{width:min(56vw,44vh);animation:portada-v .9s cubic-bezier(.3,.7,.2,1) both}
+.portada-nombre{font:clamp(64px,min(19vw,17vh),150px)/1 "DM Serif Display",Georgia,serif;color:var(--tinta);margin-top:-1vh;animation:portada-sube .6s .55s cubic-bezier(.3,.7,.2,1) both}
+.portada-desc{width:min(82vw,620px);margin-top:3vh;animation:portada-sube .6s .9s cubic-bezier(.3,.7,.2,1) both}
+.intro .marca>img,.intro .marca-nombre{opacity:0}
+.intro .marca-rubro{opacity:0}
+.marca-rubro{transition:opacity .5s}
+@keyframes portada-v{from{opacity:0;clip-path:inset(0 0 100%);scale:.92}to{opacity:1;clip-path:inset(0);scale:1}}
+@keyframes portada-sube{from{opacity:0;translate:0 26px}}
+@keyframes portada-fin{to{visibility:hidden}}
 .barra nav{display:flex;gap:24px}
 .barra nav a{text-decoration:none;font-weight:550;padding:10px 0}
 .barra nav a:hover{color:var(--petroleo);text-decoration:underline;text-underline-offset:5px}
@@ -114,6 +132,7 @@ details p{padding-bottom:20px;color:var(--gris)}
 .cierre{display:grid;justify-items:center;text-align:center;gap:24px}
 footer{background:#fff;border-top:1px solid var(--linea);color:var(--gris);padding:26px var(--lado);display:flex;flex-wrap:wrap;gap:10px 32px;justify-content:space-between;font-size:15px}
 
+@media(max-width:1180px){.marca-rubro{width:min-content;font-size:14px;gap:8px}}
 @media(max-width:900px){
   .barra nav{display:none}
   .hero,.flujo,.portal,.sinred,.preguntas{grid-template-columns:minmax(0,1fr)}
@@ -127,6 +146,9 @@ footer{background:#fff;border-top:1px solid var(--linea);color:var(--gris);paddi
   .flujo li{grid-template-columns:minmax(0,1fr);gap:4px;padding:16px 0}
   .grupos,.empezar ol,dl{grid-template-columns:minmax(0,1fr)}
   .marca{font-size:24px}
+  .barra{gap:12px}
+  .marca-rubro{font-size:12.5px}
+  .solo-ancho{display:none}
   .ancha{display:none}
   .par{grid-template-columns:minmax(0,1fr)}
   .par .celu{width:min(100%,280px);margin:0}
