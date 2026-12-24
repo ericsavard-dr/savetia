@@ -175,7 +175,8 @@ async function iniciar() {
   let session = null;
   try { session = (await sb.auth.getSession()).data.session; } catch (e) { /* sin red */ }
   if (!session && guardado && !navigator.onLine) return entrar({ id: guardado });
-  if (!session) return pantallaLogin();
+  if (!session) return esperaCorreo() ? pantallaCodigo(esperaCorreo().correo) : pantallaLogin();
+  dejarEspera();
   if (llegoDeInvitacion) return pantallaNuevaClave();
   await entrar(session.user);
 }
@@ -216,7 +217,7 @@ async function entrar(usuario) {
         async p => { const { error } = await sb.rpc('actualizar_mis_datos', { p }); if (error) throw error; },
         { pedirHora: async x => { const { error } = await sb.rpc('pedir_hora', { p_paciente: x.paciente_id, p_dia: x.dia, p_franja: x.franja, p_servicio: x.servicio, p_motivo: x.motivo }); if (error) throw error; },
           responderPresupuesto: async (id, acepta, nombre) => { const { error } = await sb.rpc('responder_presupuesto', { p_id: id, p_acepta: acepta, p_nombre: nombre }); if (error) throw error; } });
-      return pantallaCrearClinica(usuario);
+      return usuario.user_metadata?.tipo === 'tutor' ? pantallaTutorSinFicha(usuario) : pantallaCrearClinica(usuario);
     }
     await db.sincronizar();
     equipo = await db.perfiles(); yo = equipo.find(p => p.id === usuario.id);
@@ -274,6 +275,18 @@ async function dialogoRechazados() {
       try { await db.descartarErrores(); d.close(); avisar('Cambios descartados'); refrescarDatos(); } catch (err) { avisar('No se pudo descartar: ' + err.message, true); }
     };
   });
+}
+
+// Se registró como tutor, pero ninguna clínica tiene su correo en una ficha.
+function pantallaTutorSinFicha(usuario) {
+  $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+    <h1>Aún no encontramos a tu mascota</h1>
+    <p>Pide a tu veterinaria que agregue <b>${esc(usuario.email)}</b> en la ficha de tu mascota. Después toca <b>Buscar de nuevo</b>.</p>
+    <div class="fila"><button class="btn" id="buscar">Buscar de nuevo</button><button class="btn sec" id="salir">Cerrar sesión</button></div>
+    <p style="margin:14px 0 0"><a href="#" id="soy-vet" class="sutil">Trabajo en una veterinaria</a></p></div></div>`;
+  document.getElementById('buscar').onclick = () => entrar(usuario);
+  document.getElementById('salir').onclick = () => sb.auth.signOut();
+  document.getElementById('soy-vet').onclick = e => { e.preventDefault(); pantallaCrearClinica(usuario); };
 }
 
 function pantallaCrearClinica(usuario) {
@@ -397,10 +410,61 @@ async function pintarCuentasRecordadas(f) {
   });
 }
 
+// ===== Confirmación del correo =====
+// Veterinarias: código de 6 números que llega al correo. Tutores: un botón en el correo, sin código.
+// La plantilla del correo (supabase/correo-confirmacion.html) elige cuál enviar según el "tipo" con que se creó la cuenta.
+// La espera se recuerda para no perder la pantalla al ir a buscar el correo.
+const CLAVE_ESPERA = 'savetia-confirmar';
+const esperaCorreo = () => { try { const x = JSON.parse(localStorage.getItem(CLAVE_ESPERA)); return x && Date.now() - x.en < 864e5 ? x : null; } catch { return null; } };
+const dejarEspera = () => localStorage.removeItem(CLAVE_ESPERA);
+
+function pantallaCodigo(correo, tipo = null) {
+  tipo ||= esperaCorreo()?.correo === correo ? esperaCorreo().tipo : 'veterinaria';
+  localStorage.setItem(CLAVE_ESPERA, JSON.stringify({ correo, tipo, en: Date.now() }));
+  const tutor = tipo === 'tutor';
+  $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+    <h1>${tutor ? 'Revisa tu correo' : 'Escribe tu código'}</h1>
+    <p class="sutil">${tutor ? `Enviamos un mensaje a <b>${esc(correo)}</b>. Toca el botón <b>Entrar a SaVetia</b> que viene ahí. No necesitas código.`
+      : `Enviamos un código de 6 números a <b>${esc(correo)}</b>. Si no lo ves, revisa el spam. Si eres tutor de una mascota, tu correo trae un botón: tócalo y no necesitas código.`}</p>
+    <form id="f-codigo">
+      ${tutor ? '' : `<label>Código<input name="codigo" class="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
+      <button class="btn">Confirmar y entrar</button>`}
+      <p class="sutil" id="msg" role="status"></p>
+      <button type="button" class="btn sec" id="reenviar">Enviar otro correo</button>
+      <a href="#" id="volver" class="sutil">${tutor ? 'Ya lo confirmé, entrar' : 'Volver'}</a>
+    </form></div></div>`;
+  const f = document.getElementById('f-codigo'), msg = document.getElementById('msg');
+  f.codigo?.focus();
+  document.getElementById('volver').onclick = e => { e.preventDefault(); dejarEspera(); pantallaLogin(); };
+  document.getElementById('reenviar').onclick = async e => {
+    e.target.disabled = true;
+    const { error } = await sb.auth.resend({ type: 'signup', email: correo, options: { emailRedirectTo: location.href.split('#')[0] } });
+    e.target.disabled = false;
+    msg.textContent = !error ? `Listo, te enviamos otro correo.${tutor ? '' : ' Usa el código más nuevo.'}` : error.status === 429 ? 'Espera un minuto antes de pedir otro correo.' : 'No se pudo reenviar el correo. Inténtalo más tarde.';
+  };
+  f.onsubmit = async e => {
+    e.preventDefault(); if (tutor) return;
+    const codigo = f.codigo.value.replace(/\D/g, '');
+    if (codigo.length !== 6) { msg.textContent = 'El código tiene 6 números.'; return; }
+    const b = f.querySelector('.btn'); b.disabled = true; msg.textContent = 'Revisando el código…';
+    const { data, error } = await sb.auth.verifyOtp({ email: correo, token: codigo, type: 'email' });
+    if (error) {
+      b.disabled = false;
+      msg.textContent = !navigator.onLine || error.name === 'AuthRetryableFetchError' ? 'No hay conexión con SaVetia. Revisa tu internet e inténtalo de nuevo.'
+        : error.status === 429 ? 'Demasiados intentos. Espera unos minutos.' : 'El código no es correcto o ya venció. Revísalo o pide otro correo.';
+      return;
+    }
+    dejarEspera(); entrar(data.user);
+  };
+}
+
 function pantallaLogin(mensaje = '') {
   $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <div id="cuentas-rec" class="cuentas-rec" hidden></div>
     <form id="f-login">
+      <div id="l-tipo" class="tipo-cuenta" hidden>
+        <label class="check"><input type="radio" name="tipo" value="veterinaria" required disabled> <span><b>Trabajo en una veterinaria</b><br>o atiendo a domicilio</span></label>
+        <label class="check"><input type="radio" name="tipo" value="tutor" disabled> <span><b>Soy tutor de una mascota</b><br>quiero ver su historial</span></label></div>
       <label id="l-nombre" hidden>Tu nombre<input name="nombre" autocomplete="name"></label>
       <label>Correo<input name="correo" type="email" autocomplete="username" required></label>
       <label>Contraseña<input name="clave" type="password" autocomplete="current-password" minlength="8" required></label>
@@ -420,6 +484,7 @@ function pantallaLogin(mensaje = '') {
   document.getElementById('registro').onclick = e => {
     e.preventDefault(); creando = !creando;
     document.getElementById('l-nombre').hidden = !creando;
+    document.getElementById('l-tipo').hidden = !creando; f.querySelectorAll('[name=tipo]').forEach(x => { x.disabled = !creando; });
     document.getElementById('l-recordar').hidden = creando;
     document.getElementById('l-legal').hidden = !creando; if (f.acepto) f.acepto.disabled = !creando;
     document.getElementById('b-entrar').textContent = creando ? 'Crear cuenta' : 'Entrar';
@@ -427,24 +492,21 @@ function pantallaLogin(mensaje = '') {
   };
   f.onsubmit = async e => {
     e.preventDefault();
-    const { correo, clave, nombre } = datosForm(f);
+    const { correo, clave, nombre } = datosForm(f), tipo = f.querySelector('[name=tipo]:checked')?.value || 'veterinaria';
     if (creando) {
       msg.textContent = 'Creando cuenta…';
       const { data, error } = await sb.auth.signUp({ email: correo, password: clave,
-        options: { data: { nombre: nombre || '', ...aceptacion('terminos') }, emailRedirectTo: location.href.split('#')[0] } });
+        options: { data: { nombre: nombre || '', tipo, ...aceptacion('terminos') }, emailRedirectTo: location.href.split('#')[0] } });
       if (error) { msg.textContent = 'No se pudo crear: ' + error.message; return; }
-      if (!data.session) { msg.textContent = 'Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve a entrar.'; return; }
+      if (!data.session && data.user?.identities?.length === 0) { msg.textContent = 'Ese correo ya tiene una cuenta. Toca "Ya tengo cuenta" para entrar.'; return; }
+      if (!data.session) return pantallaCodigo(correo, tipo);
       return entrar(data.user);
     }
     msg.textContent = 'Entrando…';
     const { data, error } = await sb.auth.signInWithPassword({ email: correo, password: clave });
     if (error) {
       if (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message)) {
-        msg.innerHTML = 'Falta confirmar tu correo. Abre el mensaje que te enviamos y revisa también el spam. <button type="button" class="btn chico sec" id="reenviar">Reenviar correo</button>';
-        document.getElementById('reenviar').onclick = async () => {
-          const { error: e2 } = await sb.auth.resend({ type: 'signup', email: correo, options: { emailRedirectTo: location.href.split('#')[0] } });
-          msg.textContent = e2 ? (e2.status === 429 ? 'Espera un momento antes de pedir otro correo.' : 'No se pudo reenviar el correo. Inténtalo más tarde.') : 'Listo, te enviamos otro correo para confirmar tu cuenta.';
-        };
+        return pantallaCodigo(correo);
       } else msg.textContent = error.code === 'invalid_credentials' || /invalid login/i.test(error.message) ? 'Correo o contraseña incorrectos.'
         : error.status === 429 ? 'Demasiados intentos. Espera unos minutos.'
         : !navigator.onLine || error.name === 'AuthRetryableFetchError' ? 'No hay conexión con SaVetia. Revisa tu internet e inténtalo de nuevo.' : 'No se pudo entrar. Inténtalo de nuevo.';
@@ -1400,7 +1462,7 @@ async function vistaEquipo(el) {
   el.querySelector('#invitar')?.addEventListener('click', () => !cabeUsuario('recepcion', invitaciones) ? dialogoLimite('usuarios') : dialogo(`<h2>Invitar al equipo</h2><form class="grid" id="f-inv">
       <label>Correo<input name="correo" type="email" required></label>
       <label>Rol<select name="rol">${Object.entries(ROLES).map(([k, t]) => `<option value="${k}"${k === 'veterinario' ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
-      <p class="ancho sutil">La persona entra a <b>${esc(location.href.split('#')[0])}</b>, toca "Crear una cuenta" con este correo y quedará en tu clínica.</p>
+      <p class="ancho sutil">La persona entra a <b>${esc(location.href.split('#')[0])}</b>, toca "Crear una cuenta", elige "Trabajo en una veterinaria" y usa este correo. Quedará en tu clínica.</p>
       <div class="acciones"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn">Invitar</button></div></form>`, d => {
     const f = d.querySelector('#f-inv');
     f.onsubmit = async e => { e.preventDefault(); const v = datosForm(f); if (!cabeUsuario(v.rol, invitaciones)) return avisar(textoLimite('usuarios', plan(), pruebaCompleta()), true); await intentar(() => db.invitar(v.correo, v.rol), 'Invitación creada'); d.close(); mostrar(); };

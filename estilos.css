@@ -482,3 +482,9 @@ nav.menu a{scroll-margin:40px 0 100px}
 .pregunta .check{min-height:36px}
 /* Sin esto el navegador baja la página al insertar el aviso de la agenda y lo deja escondido. */
 main{overflow-anchor:none}
+.tipo-cuenta{display:grid;gap:8px}
+.tipo-cuenta[hidden]{display:none}
+.tipo-cuenta label.check{align-items:flex-start;border:1px solid var(--borde);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--gris)}
+.tipo-cuenta b{color:var(--tinta)}
+.tipo-cuenta label:has(:checked){border-color:var(--calipso)}
+input.codigo{font-size:26px;letter-spacing:.3em;text-align:center}

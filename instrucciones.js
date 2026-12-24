@@ -108,7 +108,8 @@ const ADMIN = [
 const TUTOR = [
   T('Entrar por primera vez',
     'Toca <b>Crear una cuenta</b> con el <b>mismo correo que diste en la clínica</b>. Con otro correo no verás a tus mascotas.',
-    'Abre el correo de confirmación y vuelve a entrar.'),
+    'Elige <b>Soy tutor de una mascota</b>.',
+    'Abre el correo que te enviamos y toca <b>Entrar a SaVetia</b>. No necesitas código.'),
   T('Qué puedes ver',
     'Datos, peso, próximas citas e historial de consultas de cada mascota.',
     'Vacunas y antiparasitarios, con el carnet en PDF.',

@@ -1,0 +1,12 @@
+<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;color:#2d2b36">
+  <h2 style="color:#12657f">Bienvenido a SaVetia</h2>
+  {{ if eq .Data.tipo "tutor" }}
+  <p>Toca el botón para confirmar tu correo y ver el historial de tu mascota. No necesitas código.</p>
+  <p><a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#12657f;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold">Entrar a SaVetia</a></p>
+  {{ else }}
+  <p>Escribe este código en la app para confirmar tu cuenta:</p>
+  <p style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#12657f">{{ .Token }}</p>
+  <p>No compartas este código con nadie.</p>
+  {{ end }}
+  <p style="color:#6b6a75;font-size:13px">Si no creaste una cuenta en SaVetia, ignora este mensaje.</p>
+</div>
