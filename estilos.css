@@ -472,3 +472,4 @@ dialog.hoja .fila{margin-bottom:12px}
   .v-kpi{padding:10px 12px}.v-kpi b{font-size:20px}
 }
 nav.menu a{scroll-margin:40px 0 100px}
+.aviso-sol.fila{display:flex;flex-wrap:nowrap}

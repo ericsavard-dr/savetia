@@ -225,13 +225,36 @@ async function refrescarDatos() { equipo = await db.perfiles(); yo = equipo.find
 function pintarEstado(e) {
   const el = document.getElementById('estado-sync'); if (!el || !e) return;
   const hora = e.ultima ? new Date(e.ultima).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : '';
-  const txt = !e.enLinea ? `Sin conexión${e.pendientes ? ` · ${e.pendientes} cambio${e.pendientes > 1 ? 's' : ''} por subir` : ' · trabajando con la copia local'}`
+  const mal = e.errores?.length || 0;
+  const txt = mal ? `${mal} cambio${mal > 1 ? 's' : ''} sin guardar en la nube · ver` : !e.enLinea ? `Sin conexión${e.pendientes ? ` · ${e.pendientes} cambio${e.pendientes > 1 ? 's' : ''} por subir` : ' · trabajando con la copia local'}`
     : e.sincronizando ? 'Sincronizando…'
     : e.pendientes ? `${e.pendientes} cambio${e.pendientes > 1 ? 's' : ''} por subir`
     : `Al día${hora ? ' · ' + hora : ''}`;
-  el.className = 'estado-sync ' + (!e.enLinea ? 'offline' : e.pendientes || e.sincronizando ? 'pendiente' : 'ok');
+  el.className = 'estado-sync ' + (mal || !e.enLinea ? 'offline' : e.pendientes || e.sincronizando ? 'pendiente' : 'ok');
   el.textContent = txt;
-  el.title = e.errores?.length ? 'Cambios rechazados: ' + e.errores.map(x => `${x.tabla}: ${x.mensaje}`).join(' | ') : '';
+}
+const NOMBRE_TABLA = { clinicas: 'Datos de la clínica', perfiles: 'Equipo', invitaciones: 'Invitación', tutores: 'Tutor', pacientes: 'Paciente', consultas: 'Consulta', vacunas: 'Vacuna o antiparasitario', citas: 'Cita',
+  documentos: 'Receta u orden', bloqueos: 'Cierre de agenda', productos: 'Producto o servicio', movimientos: 'Movimiento de stock', cuentas: 'Cuenta', cierres_caja: 'Cierre de caja' };
+// Cambios que la base no aceptó: siguen en este equipo hasta reintentarlos o descartarlos.
+async function dialogoRechazados() {
+  const { errores } = await db.estado();
+  dialogo(`<h2>Cambios sin guardar en la nube</h2>
+    <p class="sutil">Siguen en este equipo, pero el resto de la clínica no los ve. Reintenta. Si vuelve a pasar, muestra esta pantalla a tu administrador.</p>
+    <div class="lista">${errores.map(x => { const f = x.op?.fila || {}; const que = f.nombre || f.mascota || f.producto || f.motivo || '';
+      return `<div class="item"><span class="crece"><b>${esc(x.op?.op === 'enviar' ? 'Envío por correo' : NOMBRE_TABLA[x.tabla] || mayus(x.tabla.replace(/_/g, ' ')))}${que ? ' · ' + esc(que) : ''}</b><span class="sutil">${esc(fechaHora(x.en))} · ${esc(x.mensaje)}</span></span></div>`; }).join('')}</div>
+    <div class="acciones" style="margin-top:12px"><button class="btn peligro" id="r-descartar">Descartar</button><button class="btn sec" data-cerrar>Cerrar</button><button class="btn" id="r-reintentar">Reintentar</button></div>`, d => {
+    d.querySelector('#r-reintentar').onclick = async e => {
+      if (!navigator.onLine) return avisar('Necesitas internet para reintentar', true);
+      e.target.disabled = true;
+      await db.reintentarErrores(); const s = await db.estado();
+      d.close(); avisar(s.errores.length ? 'Todavía hay cambios sin guardar' : s.pendientes ? 'Se subirán cuando vuelva la conexión' : 'Cambios guardados', !!s.errores.length);
+    };
+    d.querySelector('#r-descartar').onclick = async () => {
+      if (!navigator.onLine) return avisar('Necesitas internet para descartar', true);
+      if (!confirm('¿Descartar estos cambios? No se podrán recuperar.')) return;
+      try { await db.descartarErrores(); d.close(); avisar('Cambios descartados'); refrescarDatos(); } catch (err) { avisar('No se pudo descartar: ' + err.message, true); }
+    };
+  });
 }
 
 function pantallaCrearClinica(usuario) {
@@ -386,7 +409,18 @@ function pantallaLogin(mensaje = '') {
     }
     msg.textContent = 'Entrando…';
     const { data, error } = await sb.auth.signInWithPassword({ email: correo, password: clave });
-    if (error) { msg.textContent = 'Correo o contraseña incorrectos.'; return; }
+    if (error) {
+      if (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message)) {
+        msg.innerHTML = 'Falta confirmar tu correo. Abre el mensaje que te enviamos y revisa también el spam. <button type="button" class="btn chico sec" id="reenviar">Reenviar correo</button>';
+        document.getElementById('reenviar').onclick = async () => {
+          const { error: e2 } = await sb.auth.resend({ type: 'signup', email: correo, options: { emailRedirectTo: location.href.split('#')[0] } });
+          msg.textContent = e2 ? (e2.status === 429 ? 'Espera un momento antes de pedir otro correo.' : 'No se pudo reenviar el correo. Inténtalo más tarde.') : 'Listo, te enviamos otro correo para confirmar tu cuenta.';
+        };
+      } else msg.textContent = error.code === 'invalid_credentials' || /invalid login/i.test(error.message) ? 'Correo o contraseña incorrectos.'
+        : error.status === 429 ? 'Demasiados intentos. Espera unos minutos.'
+        : !navigator.onLine || error.name === 'AuthRetryableFetchError' ? 'No hay conexión con SaVetia. Revisa tu internet e inténtalo de nuevo.' : 'No se pudo entrar. Inténtalo de nuevo.';
+      return;
+    }
     if (f.recordar.checked) await recordarCuenta(correo, clave);
     entrar(data.user);
   };
@@ -498,14 +532,14 @@ function marco(activa) {
   document.getElementById('salir').onclick = async () => {
     if (db.demo) { localStorage.removeItem('vetlosandes-modo'); location.reload(); return; }
     const pend = await db.pendientes();
-    if (pend && !confirm(`Hay ${pend} cambio(s) sin subir porque no hay conexión. Si cierras sesión se perderán. ¿Cerrar igual?`)) return;
-    db.cerrar(); indexedDB.deleteDatabase('app-vet-' + yo.id); localStorage.removeItem('app-vet-usuario');
+    if (pend && !confirm(`Hay ${pend} cambio(s) sin guardar en la nube. Si cierras sesión se perderán. ¿Cerrar igual?`)) return;
+    db.cerrar(); indexedDB.deleteDatabase('app-vet-' + yo.id); localStorage.removeItem('app-vet-usuario'); borrarBorradores();
     await sb.auth.signOut().catch(() => {}); location.reload();
   };
   const irV = document.getElementById('ir-vendedor');
   if (irV) irV.onclick = () => { sessionStorage.removeItem('ver-clinica'); location.hash = ''; location.reload(); };
   const est = document.getElementById('estado-sync');
-  if (est) { est.onclick = () => db.sincronizar(); db.estado().then(pintarEstado); }
+  if (est) { est.onclick = async () => (await db.estado()).errores.length ? dialogoRechazados() : db.sincronizar(); db.estado().then(pintarEstado); }
   return document.getElementById('vista');
 }
 // Accesos directos: lo que más se hace en el día, desde cualquier pantalla.
@@ -1124,13 +1158,21 @@ async function vistaPaciente(el, r) {
   };
 }
 
+// Borrador de la consulta en este equipo: si se cierra la ventana sin guardar, al volver a abrirla está lo escrito.
+const PREF_BORRADOR = 'savetia-borrador:';
+const claveBorrador = c => `${PREF_BORRADOR}${yo.id}:${c.paciente_id}:${c.id || 'nueva'}`;
+const borrarBorradores = () => Object.keys(localStorage).filter(k => k.startsWith(PREF_BORRADOR)).forEach(k => localStorage.removeItem(k));
+
 function dialogoConsulta(c, paciente = {}) {
+  const clave = claveBorrador(c);
+  let borrador = null; try { borrador = JSON.parse(localStorage.getItem(clave)); } catch { /* borrador ilegible */ }
+  if (borrador) c = { ...c, ...borrador.fila };
   const sp = especieDiagrama(paciente.especie);
   const nueva = !c.id;
   const f0 = new Date(c.fecha || Date.now());
   const vets = equipo.filter(p => p.activo && p.rol !== 'recepcion');
   const vetSel = c.veterinario_id || (yo.rol !== 'recepcion' ? yo.id : vets[0]?.id);
-  dialogo(`<h2>${nueva ? 'Nueva consulta' : 'Editar consulta'}</h2><form class="grid" id="f-con">
+  dialogo(`<h2>${nueva ? 'Nueva consulta' : 'Editar consulta'}</h2>${borrador ? `<div class="aviso-sol fila"><span class="crece">Recuperamos lo que escribiste el ${esc(fechaHora(borrador.en))}</span><button type="button" class="btn chico sec" id="b-descartar">Descartar</button></div>` : ''}<form class="grid" id="f-con">
     <label>Fecha y hora<input type="datetime-local" name="fecha" value="${fechaISO(f0)}T${horaDe(f0)}" required></label>
     <label>Veterinario<select name="veterinario_id">${vets.map(v => `<option value="${v.id}"${v.id === vetSel ? ' selected' : ''}>${esc(v.nombre)}</option>`).join('')}</select></label>
     <label class="ancho">Motivo de consulta<input name="motivo" value="${esc(c.motivo)}"></label>
@@ -1157,7 +1199,21 @@ function dialogoConsulta(c, paciente = {}) {
       const serv = ps.filter(x => x.activo !== false && !x.controla_stock && ['Consulta', 'Peluquería', 'Otro'].includes(x.area)).sort((a, b) => a.nombre.localeCompare(b.nombre));
       selCobro.insertAdjacentHTML('beforeend', serv.map((x, i) => `<option value="${x.id}"${i === 0 && /consulta/i.test(x.nombre) ? ' selected' : ''}>${esc(x.nombre)} · ${pesos(x.precio)}</option>`).join(''));
       const general = serv.find(x => /consulta general/i.test(x.nombre)); if (general) selCobro.value = general.id;
+      if (borrador?.cobro != null) selCobro.value = borrador.cobro;
     }).catch(() => {});
+    const leerFila = () => { const v = datosForm(f); return { ...v, ...(mapa ? { hallazgos: mapa.valor() } : {}), ...(odo ? { odontograma: odo.valor() } : {}) }; };
+    const inicial = JSON.stringify(leerFila());
+    let terminado = false;
+    const anotar = () => {
+      if (terminado) return;
+      const fila = leerFila(); if (JSON.stringify(fila) === inicial) return;
+      try { localStorage.setItem(clave, JSON.stringify({ en: new Date().toISOString(), fila, cobro: selCobro?.value })); } catch { /* sin espacio */ }
+    };
+    ['input', 'change'].forEach(t => f.addEventListener(t, anotar));
+    f.addEventListener('click', () => setTimeout(anotar));      // mapa del cuerpo y odontograma
+    d.addEventListener('close', anotar);
+    const olvidar = () => { terminado = true; localStorage.removeItem(clave); };
+    d.querySelector('#b-descartar')?.addEventListener('click', () => { if (confirm('¿Descartar lo recuperado?')) { olvidar(); d.close(); } });
     f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.name) e.preventDefault(); });
     f.onsubmit = async e => {
       e.preventDefault(); const v = datosForm(f);
@@ -1166,6 +1222,7 @@ function dialogoConsulta(c, paciente = {}) {
       if (odo) fila.odontograma = odo.valor();
       if (c.id) fila.id = c.id;
       const guardada = await intentar(() => db.guardarConsulta(fila), 'Consulta guardada');
+      olvidar();
       if (selCobro?.value) await gestion.cobrar(paciente, [{ producto_id: selCobro.value, consulta_id: guardada.id, veterinario_id: fila.veterinario_id }]).catch(e => avisar('Consulta guardada, pero no se pudo cobrar: ' + e.message, true));
       d.close(); mostrar();
     };

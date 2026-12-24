@@ -86,9 +86,9 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
       } catch (e) {
         if (esErrorDeRed(e)) throw e;                        // sin señal: se reintenta más tarde, en orden
         console.error('Cambio rechazado', op, e);
-        errores = [...errores.slice(-9), { en: new Date().toISOString(), tabla: op.tabla, mensaje: e.message || String(e) }];
+        errores = [...errores, { en: new Date().toISOString(), tabla: op.tabla, mensaje: e.message || String(e), op }];   // se guarda el cambio para poder reintentarlo
         await meta.set('errores', errores);
-        await cola.quitar(op.n);                             // la base lo rechazó (permisos o datos inválidos): no reintentar
+        await cola.quitar(op.n);                             // la base lo rechazó (permisos o datos inválidos): sale de la cola y queda en la lista de rechazados
       }
     }
   }
@@ -96,7 +96,7 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
   async function bajar() {
     let recibidos = 0;
     const marcas = (await meta.get('marcas')) || {};
-    const pendientes = new Set((await cola.todas()).map(o => o.tabla + ':' + o.id));
+    const pendientes = new Set([...await cola.todas(), ...errores.map(x => x.op).filter(Boolean)].map(o => o.tabla + ':' + o.id));   // lo rechazado tampoco se pisa
     for (const t of TABLAS) {
       for (;;) {
         let q = sb.from(t).select('*').order('actualizado').limit(500);
@@ -144,10 +144,30 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
   return {
     demo: false, local: true,
     tieneDatos: async () => !!(await meta.get('marcas')),
-    async pendientes() { return (await cola.todas()).length; },
+    async pendientes() { return (await cola.todas()).length + errores.filter(x => x.op).length; },
     cerrar() { idb.close(); },
     sincronizar, estado, alCambiar: f => { oyentes.add(f); return () => oyentes.delete(f); },
-    limpiarErrores: async () => { errores = []; await meta.set('errores', []); avisarEstado(); },
+    // Vuelve a poner en la cola los cambios que la base rechazó, en el mismo orden.
+    async reintentarErrores() {
+      const lista = errores; errores = [];
+      for (const { op } of lista) if (op) { const { n, ...resto } = op; await cola.agregar(resto); }
+      await meta.set('errores', errores);
+      if (sincronizando) await sincronizando;
+      return sincronizar();
+    },
+    // Descarta los rechazados: lo creado se quita de este equipo y lo editado vuelve a la versión de la nube.
+    async descartarErrores() {
+      const lista = errores, enCola = new Set((await cola.todas()).map(o => o.tabla + ':' + o.id));
+      const nube = [];
+      for (const { op } of lista) if (op && op.op !== 'crear' && op.op !== 'enviar') {
+        const { data, error } = await sb.from(op.tabla).select('*').eq('id', op.id).limit(1);
+        if (error) throw error;
+        nube.push([op, data?.[0]]);
+      }
+      for (const { op } of lista) if (op?.op === 'crear' && !enCola.has(op.tabla + ':' + op.id)) await quitar(op.tabla, op.id);
+      for (const [op, fila] of nube) if (fila && !enCola.has(op.tabla + ':' + op.id)) await poner(op.tabla, [fila]);
+      errores = errores.filter(x => !lista.includes(x)); await meta.set('errores', errores); await avisarEstado();
+    },
     async clinica() {
       const yo = await uno('perfiles', usuarioId);
       return copia((await todos('clinicas')).find(c => c.id === yo?.clinica_id) || (await todos('clinicas'))[0]);
