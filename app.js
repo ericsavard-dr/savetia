@@ -1561,7 +1561,7 @@ async function vistaClinica(el) {
     </form>`;
   el.insertAdjacentHTML('beforeend', `<div class="tarjeta"><h2 style="margin-top:0">Datos y privacidad</h2>
     <p class="sutil">Registra datos de tutores solo con su autorización. Este equipo guarda una copia para trabajar sin internet: usa clave y cierra la sesión si es compartido.</p>
-    <div class="fila"><a class="btn chico sec" href="mailto:savetia.app@gmail.com?subject=${encodeURIComponent('Solicitud sobre mis datos: ' + clinica.nombre)}&body=${encodeURIComponent('Hola. Necesito (deja solo una):\n- una copia de los datos\n- corregir datos\n- eliminar los datos\n\nClínica: ' + clinica.nombre + '\nMi correo de la cuenta: ' + (yo.correo || ''))}">Pedir copia o eliminación</a>${ENLACE_AVISOS}</div></div>`);
+    <div class="fila"><a class="btn chico sec" href="mailto:contacto@savetia.cl?subject=${encodeURIComponent('Solicitud sobre mis datos: ' + clinica.nombre)}&body=${encodeURIComponent('Hola. Necesito (deja solo una):\n- una copia de los datos\n- corregir datos\n- eliminar los datos\n\nClínica: ' + clinica.nombre + '\nMi correo de la cuenta: ' + (yo.correo || ''))}">Pedir copia o eliminación</a>${ENLACE_AVISOS}</div></div>`);
   el.querySelectorAll('[data-pulsar]').forEach(b => b.onclick = () => document.getElementById(b.dataset.pulsar)?.click());
   el.querySelector('#subir-logo')?.addEventListener('change', async e => {
     const a = e.target.files[0]; if (!a) return;
