@@ -46,14 +46,14 @@
 // Cada paso es [imagen, x, y] con el punto que se toca (en %), o [imagen, 'baja'] si la pantalla se desplaza.
 {
   const PASOS = {
-    hero: [['hero-1', 58, 66], ['hero-2', 49, 52], ['hero-3']],
-    vacuna: [['vacuna-1', 18, 21], ['vacuna-2', 80, 93], ['vacuna-3']],
+    hero: [['hero-1', 58, 70], ['hero-2', 49, 52], ['hero-3']],
+    vacuna: [['vacuna-1', 18, 21], ['vacuna-2', 80, 95], ['vacuna-3']],
     ficha: [['ficha-1', 'baja'], ['ficha-2', 'baja'], ['ficha-3']],
-    hospital: [['hospital-1', 50, 67], ['hospital-2', 76, 28], ['hospital-3']],
-    caja: [['caja-1', 36, 55], ['caja-2', 'baja'], ['caja-3', 67, 92], ['caja-4']],
-    inventario: [['inventario-1', 83, 53], ['inventario-2']],
+    hospital: [['hospital-1', 50, 64], ['hospital-2', 75, 28], ['hospital-3']],
+    caja: [['caja-1', 36, 52], ['caja-2', 'baja'], ['caja-3', 67, 93], ['caja-4']],
+    inventario: [['inventario-1', 90, 50], ['inventario-2']],
     panel: [['panel-2', 'baja'], ['panel-3']],
-    portal: [['portal-1', 75, 46], ['portal-2', 74, 76], ['portal-3', 67, 94], ['portal-4']],
+    portal: [['portal-1', 75, 49], ['portal-2', 73, 76], ['portal-3', 67, 95], ['portal-4']],
   };
   const RED = [['Sin conexión · trabajando con la copia local'], ['Sin conexión · 3 cambios por subir'], ['Al día · 11:10', true]];
   const ICONO = { pausa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>', sigue: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>' };
