@@ -23,7 +23,7 @@ export const ahorro = (plan, meses) => Math.round((1 - precioMes(plan, meses) / 
 // Módulo del menú → plan mínimo que lo incluye.
 export const MODULO = {
   agenda: 'Prueba', pacientes: 'Prueba', paciente: 'Prueba', recordatorios: 'Prueba', equipo: 'Prueba', clinica: 'Prueba',
-  caja: 'Básico', inventario: 'Básico', panel: 'Básico',
+  caja: 'Básico', boletas: 'Básico', inventario: 'Básico', panel: 'Básico',
   hospital: 'Profesional', peluqueria: 'Profesional', clientes: 'Profesional',
   compras: 'Clínica plus', turnos: 'Clínica plus', auditoria: 'Clínica plus'
 };
@@ -36,11 +36,11 @@ export const LIMITES = {
 };
 export const RESUMEN = {
   'Prueba': ['Agenda, fichas y recordatorios', 'Hasta 15 pacientes', '1 usuario'],
-  'Básico': ['Todo lo de la prueba, sin límite de pacientes', 'Caja, cobros e inventario', 'Panel con números de la clínica', 'Hasta 2 usuarios'],
+  'Básico': ['Todo lo de la prueba, sin límite de pacientes', 'Caja, control de boletas e inventario', 'Panel con números de la clínica', 'Hasta 2 usuarios'],
   'Profesional': ['Todo lo del Básico', 'Hospitalización y cirugías', 'Peluquería', 'Clientes: presupuestos, campañas y puntos', 'Hasta 6 usuarios'],
   'Clínica plus': ['Todo lo del Profesional', 'Compras y proveedores', 'Turnos del equipo', 'Auditoría de cambios', 'Usuarios sin límite']
 };
-export const NOMBRE_MODULO = { caja: 'Caja', inventario: 'Inventario', panel: 'Panel', hospital: 'Hospital', peluqueria: 'Peluquería', clientes: 'Clientes', compras: 'Compras', turnos: 'Turnos', auditoria: 'Auditoría' };
+export const NOMBRE_MODULO = { caja: 'Caja', boletas: 'Pagos y boletas', inventario: 'Inventario', panel: 'Panel', hospital: 'Hospital', peluqueria: 'Peluquería', clientes: 'Clientes', compras: 'Compras', turnos: 'Turnos', auditoria: 'Auditoría' };
 
 // Plan vigente de la clínica. Un plan vencido vuelve a la prueba. El modo de demostración muestra todo.
 export function planDe(clinica, demo = false) {

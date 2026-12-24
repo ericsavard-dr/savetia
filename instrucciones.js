@@ -12,6 +12,10 @@ export const NIVELES = {
 };
 
 const COMUNES = [
+  T('Moverte por la app',
+    'En el teléfono, abajo tienes las secciones de siempre y la última que elegiste. <b>Más</b> abre el menú completo y el botón para cerrar sesión.',
+    '<b>+ Crear</b> (arriba) sirve desde cualquier pantalla: nueva cita, nuevo paciente, nueva venta, recordatorios o buscar una ficha.',
+    'Al volver a abrir la app, parte en la última sección que usaste en ese equipo.'),
   T('Instalar la app en tu equipo',
     'Computador (Chrome o Edge): toca el ícono de instalar en la barra de direcciones.',
     'Android: Chrome → menú ⋮ → <b>Instalar app</b>.',
@@ -63,6 +67,10 @@ const COBRAR = T('Cobrar (plan Básico o superior)',
   'En la ficha toca <b>Cuenta</b>: ves lo cargado en la atención. Agrega lo que falte.',
   'Elige el medio de pago y toca <b>Registrar pago</b>.',
   '<b>Caja</b> muestra las cuentas abiertas: al cerrar el día deben quedar en cero.');
+const BOLETAS = T('Pagos y boletas (plan Básico o superior)',
+  'El administrador elige en <b>Boletas → Cómo cobro</b> qué documentos emite la clínica y agrega su cuenta bancaria o link de pago.',
+  '<b>Por emitir</b> muestra los pagos sin boleta. Emítela en el SII o con tu proveedor y anota el folio en la app.',
+  'En una cuenta con saldo, <b>Pedir pago</b> abre WhatsApp con el monto y los datos para pagar.');
 const PELU = T('Peluquería y presupuestos (plan Profesional)',
   '<b>Peluquería</b>: mueve cada mascota por el tablero (agendado, en proceso, listo, entregado) y avisa por WhatsApp cuando esté lista.',
   '<b>Presupuesto</b> en la ficha: arma, descarga en PDF, manda por WhatsApp o publícalo en el portal para que el tutor lo acepte.');
@@ -74,7 +82,7 @@ const ADMIN = [
     '<b>Equipo → Editar</b> en cada veterinario: nombre en la agenda y horario. Sin eso no recibe citas.',
     '<b>Inventario</b>: productos y servicios con precio; stock mínimo en lo que se descuenta de bodega.'),
   T('Cerrar la agenda',
-    '<b>Agenda → Cerrar agenda</b>: para quién, motivo y fechas. En ese tramo no se ofrecen horas en la app ni en la web.'),
+    '<b>Agenda → Cerrar agenda</b> (al final de la pantalla): para quién, motivo y fechas. En ese tramo no se ofrecen horas en la app ni en la web.'),
   T('Equipo y seguridad',
     'Cuando alguien deja la clínica: <b>Equipo → Editar → desmarcar Cuenta activa</b>. Pierde el acceso al tiro.',
     'Cada persona con su propia cuenta; nunca compartas la tuya.'),
@@ -125,9 +133,9 @@ const VENDEDOR = [
 ];
 
 export function temasDe(nivel) {
-  if (nivel === 'admin') return [...ADMIN, AGENDA, PACIENTES, CONSULTA, RECETAS, VACUNAS, COBRAR, HOSPITAL, PELU, ...COMUNES];
-  if (nivel === 'veterinario') return [AGENDA, PACIENTES, CONSULTA, RECETAS, VACUNAS, HOSPITAL, COBRAR, ...COMUNES];
-  if (nivel === 'recepcion') return [AGENDA, PACIENTES, COBRAR, PELU, VACUNAS, ...COMUNES];
+  if (nivel === 'admin') return [...ADMIN, AGENDA, PACIENTES, CONSULTA, RECETAS, VACUNAS, COBRAR, BOLETAS, HOSPITAL, PELU, ...COMUNES];
+  if (nivel === 'veterinario') return [AGENDA, PACIENTES, CONSULTA, RECETAS, VACUNAS, HOSPITAL, COBRAR, BOLETAS, ...COMUNES];
+  if (nivel === 'recepcion') return [AGENDA, PACIENTES, COBRAR, BOLETAS, PELU, VACUNAS, ...COMUNES];
   if (nivel === 'tutor') return [...TUTOR, ...COMUNES.slice(0, 2), COMUNES[4]];
   if (nivel === 'vendedor') return [...VENDEDOR, COMUNES[1]];
   return COMUNES;

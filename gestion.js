@@ -38,6 +38,7 @@ export function lotesDe(productoId, movs) {
 export function crearGestion(h) {
   const { esc, dialogo, avisar, intentar, datosForm, fechaISO, fechaCorta, fechaHora, opciones } = h;
   const db = () => h.db, yo = () => h.yo, equipo = () => h.equipo || [];
+  let cobros = null; // pagos y boletas (cobros.js)
   const esAdmin = () => yo()?.rol === 'admin';
   const hoyISO = () => fechaISO(new Date());
 
@@ -137,10 +138,13 @@ export function crearGestion(h) {
         <div class="totales"><div><span>Total</span><b>${pesos(c.total)}</b></div><div><span>Pagado</span><b>${pesos(c.pagado)}</b></div>
           <div class="${saldo(c) ? 'debe' : ''}"><span>Saldo</span><b>${pesos(saldo(c))}</b></div></div>
         ${(c.pagos || []).length ? `<p class="sutil" style="margin:6px 0">Pagos: ${c.pagos.map(p => `${esc(p.medio)} ${pesos(p.monto)} (${esc(fechaCorta(p.fecha))})`).join(' · ')}</p>` : ''}
+        ${cobros?.resumenDocs(c).length ? `<p class="sutil" style="margin:6px 0">${esc(cobros.resumenDocs(c).join(' · '))}</p>` : ''}
         ${c.estado !== 'anulada' && saldo(c) > 0 ? `<form class="fila pagar" id="c-pagar"><label>Monto<input type="number" name="monto" min="1" step="1" value="${saldo(c)}" required></label>
           <label>Medio de pago<select name="medio">${opciones(MEDIOS, 'Efectivo')}</select></label><button class="btn">Registrar pago</button></form>` : ''}
         <div class="acciones" style="margin-top:12px">
           ${esAdmin() && c.estado !== 'anulada' && c.id && cuenta.items?.length ? '<button type="button" class="btn peligro" id="c-anular">Anular cuenta</button>' : ''}
+          ${c.estado !== 'anulada' && saldo(c) > 0 ? '<button type="button" class="btn sec" id="c-pedir">Pedir pago</button>' : ''}
+          ${c.estado !== 'anulada' && c.pagado > 0 ? '<button type="button" class="btn sec" id="c-doc">Boleta o factura</button>' : ''}
           ${c.items.length ? '<button type="button" class="btn sec" id="c-pdf">Comprobante PDF</button>' : ''}
           <button type="button" class="btn" data-cerrar>Listo</button></div>`;
       caja.querySelectorAll('[data-cerrar]').forEach(b => b.onclick = () => d.close());
@@ -210,10 +214,13 @@ export function crearGestion(h) {
         c = await intentar(() => guardarCuenta(c), 'Pago registrado'); pintar();
       };
       caja.querySelector('#c-anular')?.addEventListener('click', async () => {
-        if (!confirm('¿Anular esta cuenta? Los productos vuelven al stock.')) return;
+        const docs = cobros?.resumenDocs(c) || [];
+        if (!confirm('¿Anular esta cuenta? Los productos vuelven al stock.' + (docs.length ? `\n\nTiene ${docs.join(' y ')}. Anúlala también donde la emitiste: SaVetia no lo hace.` : ''))) return;
         for (const i of c.items) if (i.mov_id) await db().borrar('movimientos', i.mov_id).catch(() => {});
         c.estado = 'anulada'; c = await intentar(() => guardarCuenta(c), 'Cuenta anulada'); pintar();
       });
+      caja.querySelector('#c-pedir')?.addEventListener('click', () => cobros.pedirPago(saldo(c), pac));
+      caja.querySelector('#c-doc')?.addEventListener('click', () => cobros.dialogoDocumentos(c, null, pagos => { c.pagos = pagos; pintar(); }));
       caja.querySelector('#c-pdf')?.addEventListener('click', () => comprobante(c, pac).catch(e => avisar('No se pudo generar: ' + e.message, true)));
     };
     pintar();
@@ -255,6 +262,7 @@ export function crearGestion(h) {
   }
 
   // ---------- Caja ----------
+  const nuevaVenta = () => dialogoCuenta({ id: nuevoId(), fecha: new Date().toISOString(), estado: 'abierta', items: [], pagos: [], total: 0, pagado: 0 });
   async function vistaCaja(el, r) {
     const { cuentas, productos } = await leer();
     const pestana = r.params.get('t') || 'abiertas';
@@ -312,7 +320,7 @@ export function crearGestion(h) {
     };
     el.querySelectorAll('.pestanas button').forEach(b => b.onclick = () => pintar(b.dataset.t));
     await pintar(pestana);
-    el.querySelector('#nueva').onclick = () => dialogoCuenta({ id: nuevoId(), fecha: new Date().toISOString(), estado: 'abierta', items: [], pagos: [], total: 0, pagado: 0 });
+    el.querySelector('#nueva').onclick = nuevaVenta;
   }
 
   // ---------- Inventario y precios ----------
@@ -497,5 +505,5 @@ export function crearGestion(h) {
       <p class="sutil">Ingresos = pagos recibidos. Ventas = total cobrado en cuentas del mes (pagadas o no). El margen usa el costo registrado en Inventario y precios.</p>`;
   }
 
-  return { vistaCaja, vistaInventario, vistaPanel, dialogoCuenta, cuentaDe, cobrar, usar, saldoPaciente, leer, lotesDe, stockPorProducto };
+  return { usarCobros: x => { cobros = x; }, nuevaVenta, vistaCaja, vistaInventario, vistaPanel, dialogoCuenta, cuentaDe, cobrar, usar, saldoPaciente, leer, lotesDe, stockPorProducto };
 }

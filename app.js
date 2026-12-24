@@ -8,6 +8,7 @@ import { crearGestion, pesos } from './gestion.js';
 import { crearHospital } from './hospital.js';
 import { crearClientes, SERVICIOS_PORTAL, ESTADOS_PRES } from './clientes.js';
 import { crearAdmin } from './admin.js';
+import { crearCobros } from './cobros.js';
 import { montarBianca } from './bianca.js';
 import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
@@ -92,6 +93,7 @@ const ICONOS = {
   equipo: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14c2 .6 3 2.8 3 6"/>',
   clinica: '<path d="M3 21h18M5 21V9l7-5 7 5v12M10 21v-5h4v5M12 9v4M10 11h4"/>',
   caja: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
+  boletas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   inventario: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
   panel: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   hospital: '<path d="M3 20h18M5 20V8h14v12M9 4h6v4H9zM12 11v6M9 14h6"/>',
@@ -100,6 +102,7 @@ const ICONOS = {
   compras: '<path d="M3 4h2l2.4 11h11.2L21 7H6.2"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
   turnos: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
   auditoria: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  mas: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   instrucciones: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>'
 };
 const ico = n => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONOS[n]}</svg>`;
@@ -137,6 +140,10 @@ const clientes = crearClientes({ get db() { return db; }, get yo() { return yo; 
 // Proveedores y compras, turnos del equipo y auditoría (admin.js).
 const admin = crearAdmin({ get db() { return db; }, get yo() { return yo; }, get clinica() { return clinica; }, get equipo() { return equipo; },
   esc, dialogo, avisar, intentar, datosForm, fechaISO, fechaCorta, fechaHora, opciones, numeroWA, mostrar: () => mostrar() });
+// Pagos y boletas: documentos por emitir y cobro a distancia (cobros.js).
+const cobros = crearCobros({ get db() { return db; }, get yo() { return yo; }, get clinica() { return clinica; },
+  esc, dialogo, avisar, intentar, datosForm, fechaISO, fechaCorta, opciones, numeroWA, mostrar: () => mostrar(), refrescar: () => refrescarDatos() });
+gestion.usarCobros(cobros);
 const configurado = SUPABASE_URL && SUPABASE_ANON_KEY;
 const llegoDeInvitacion = /type=(invite|recovery)/.test(location.hash);
 
@@ -419,11 +426,15 @@ const RUTAS = { agenda: vistaAgenda, pacientes: vistaPacientes, paciente: vistaP
   hospital: (el, r) => hospital.vistaHospital(el, r),
   peluqueria: (el, r) => clientes.vistaPeluqueria(el, r), clientes: (el, r) => clientes.vistaClientes(el, r),
   compras: (el, r) => admin.vistaCompras(el, r), turnos: (el, r) => admin.vistaTurnos(el, r), auditoria: (el, r) => admin.vistaAuditoria(el, r),
+  boletas: (el, r) => cobros.vistaBoletas(el, r),
   planes: vistaPlanes, instrucciones: vistaInstrucciones };
 const plan = () => planDe(clinica, db.demo);
 function arrancarRutas() {
   window.onhashchange = mostrar;
-  if (!/^#\//.test(location.hash)) history.replaceState(null, '', '#/agenda');
+  // Al abrir la app vuelve a la última sección usada en este equipo (los accesos directos del ícono traen parámetros y se respetan).
+  const recienAbierta = !sessionStorage.getItem('savetia-abierta');
+  try { sessionStorage.setItem('savetia-abierta', '1'); } catch { /* sin almacenamiento */ }
+  if (!/^#\//.test(location.hash) || (recienAbierta && location.hash === '#/agenda')) history.replaceState(null, '', '#/' + (leerMenu().ultima || 'agenda'));
   mostrar();
 }
 function ruta() {
@@ -436,17 +447,54 @@ function ruta() {
 function logoClinica(logo, tam = '') {
   return logo ? `<img class="logo-clinica ${tam}" src="${esc(logo)}" alt="Logo de la clínica">` : `<span class="logo-clinica sin-logo ${tam}">Tu logo</span>`;
 }
+// Secciones del menú, agrupadas por lo que se hace en la clínica.
+const GRUPOS_MENU = [
+  ['Día a día', [['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['hospital', 'Hospital'], ['peluqueria', 'Peluquería']]],
+  ['Cobros y stock', [['caja', 'Caja'], ['boletas', 'Boletas'], ['inventario', 'Inventario'], ['compras', 'Compras']]],
+  ['Tutores', [['clientes', 'Clientes'], ['recordatorios', 'Recordatorios']]],
+  ['Mi clínica', [['panel', 'Panel', 'admin'], ['turnos', 'Turnos'], ['equipo', 'Equipo'], ['clinica', 'Clínica'], ['auditoria', 'Auditoría', 'admin'], ['instrucciones', 'Instrucciones']]]
+];
+// Lo que se recuerda en este equipo: la última sección abierta y la que ocupa el cuarto lugar de la barra del teléfono.
+const leerMenu = () => { try { return JSON.parse(localStorage.getItem('savetia-menu')) || {}; } catch { return {}; } };
+const guardarMenu = m => { try { localStorage.setItem('savetia-menu', JSON.stringify(m)); } catch { /* sin almacenamiento */ } };
 function marco(activa) {
-  const enlaces = [...(yo.rol === 'admin' ? [['panel', 'Panel']] : []), ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['hospital', 'Hospital'], ['peluqueria', 'Peluquería'], ['caja', 'Caja'], ['inventario', 'Inventario'], ['compras', 'Compras'], ['clientes', 'Clientes'],
-    ['recordatorios', 'Recordatorios'], ['turnos', 'Turnos'], ['equipo', 'Equipo'], ['clinica', 'Clínica'], ...(yo.rol === 'admin' ? [['auditoria', 'Auditoría']] : []), ['instrucciones', 'Instrucciones']];
+  const scrollMenu = document.querySelector('nav.menu')?.scrollTop || 0;
+  const visibles = GRUPOS_MENU.map(([g, xs]) => [g, xs.filter(([, , rol]) => !rol || rol === yo.rol)]);
+  const secciones = visibles.flatMap(([, xs]) => xs);
+  const enPlan = r => incluye(plan(), r);
+  const enlace = ([r, t]) => `<a href="#/${r}" class="${r === activa ? 'activo' : ''}${enPlan(r) ? '' : ' bloqueado'}"${r === activa ? ' aria-current="page"' : ''}>${ico(r)}<span>${t}</span>${enPlan(r) ? '' : '<i class="candado" aria-label="No incluido en tu plan">🔒</i>'}</a>`;
+  // Lo que no viene en el plan queda junto y plegado, para que el menú muestre primero lo que se puede usar.
+  const conCandado = secciones.filter(([r]) => !enPlan(r));
+  const listaMenu = visibles.map(([g, xs]) => [g, xs.filter(([r]) => enPlan(r))]).filter(([, xs]) => xs.length)
+    .map(([g, xs]) => `<div class="menu-grupo"><h2>${g}</h2>${xs.map(enlace).join('')}</div>`).join('')
+    + (conCandado.length ? `<details class="menu-grupo"${conCandado.some(([r]) => r === activa) ? ' open' : ''}><summary>Más funciones con un plan (${conCandado.length})</summary>${conCandado.map(enlace).join('')}</details>` : '')
+    + (plan() === 'Prueba' ? `<a href="#/planes" class="plan-menu${activa === 'planes' ? ' activo' : ''}"><b>${vencido(clinica) ? 'Tu plan venció' : 'Prueba gratis'}</b><span>Ver planes y desbloquear todo</span></a>` : '');
+  // Barra del teléfono: tres secciones fijas, la última que se eligió en "Más" y el botón "Más".
+  const fijas = ['agenda', 'pacientes', enPlan('caja') ? 'caja' : 'recordatorios'];
+  const mem = leerMenu(), existe = r => secciones.some(([x]) => x === r);
+  const cuarta = existe(activa) && !fijas.includes(activa) ? activa
+    : existe(mem.cuarta) && !fijas.includes(mem.cuarta) ? mem.cuarta : enPlan('hospital') ? 'hospital' : 'clinica';
+  guardarMenu({ ultima: existe(activa) ? activa : mem.ultima, cuarta });
+  const barra = [...fijas, cuarta].map(r => secciones.find(([x]) => x === r));
   $app.innerHTML = `<div class="marco">
-    <nav class="menu">
+    <nav class="menu" aria-label="Menú">
       <a class="marca" href="#/clinica" title="Logo y datos de la clínica">${logoClinica(clinica.logo)}<span>${esc(clinica.nombre)}</span></a>
-      ${enlaces.map(([r, t]) => `<a href="#/${r}" class="${r === activa ? 'activo' : ''}${incluye(plan(), r) ? '' : ' bloqueado'}">${ico(r)}<span>${t}</span>${incluye(plan(), r) ? '' : '<i class="candado" aria-label="No incluido en tu plan">🔒</i>'}</a>`).join('')}
-      ${plan() === 'Prueba' ? `<a href="#/planes" class="plan-menu${activa === 'planes' ? ' activo' : ''}"><b>${vencido(clinica) ? 'Tu plan venció' : 'Prueba gratis'}</b><span>Ver planes y desbloquear todo</span></a>` : ''}
+      <button class="btn crear" data-accesos>+ Crear o buscar</button>
+      ${listaMenu}
       <div class="pie">${esc(yo.nombre)}${db.demo ? ' · <b>modo prueba</b>' : ''}<br>
         ${!db.demo && sessionStorage.getItem('ver-clinica') ? '<button class="btn chico sec" id="ir-vendedor">Panel del vendedor</button> ' : ''}<button class="btn chico sec" id="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>
-    </nav><header class="barra-movil"><a class="marca" href="#/clinica">${logoClinica(clinica.logo)}<span>${esc(clinica.nombre)}</span></a></header><main id="vista"></main></div>${db.demo ? '' : '<button id="estado-sync" class="estado-sync"></button>'}`;
+    </nav><header class="barra-movil"><a class="marca" href="#/clinica">${logoClinica(clinica.logo)}<span>${esc(clinica.nombre)}</span></a><button class="btn" data-accesos>+ Crear</button></header><main id="vista"></main>
+    <nav class="barra-inferior" aria-label="Menú rápido">${barra.map(enlace).join('')}<button type="button" id="ver-mas"${activa === 'planes' ? ' class="activo"' : ''}>${ico('mas')}<span>Más</span></button></nav></div>${db.demo ? '' : '<button id="estado-sync" class="estado-sync"></button>'}`;
+  document.querySelector('nav.menu').scrollTop = scrollMenu;
+  document.querySelector('nav.menu a.activo')?.scrollIntoView({ block: 'nearest' });
+  document.querySelectorAll('[data-accesos]').forEach(b => b.onclick = dialogoAccesos);
+  document.getElementById('ver-mas').onclick = () => dialogo(`<div class="fila"><h2 class="crece">Menú</h2><button class="btn chico sec" data-cerrar>Cerrar</button></div>
+    <div class="menu-hoja">${listaMenu}</div>
+    <p class="sutil">${esc(yo.nombre)}</p><div class="fila">${document.getElementById('ir-vendedor') ? '<button class="btn chico sec" data-pulsar="ir-vendedor">Panel del vendedor</button>' : ''}<button class="btn chico sec" data-pulsar="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>`, d => {
+    d.classList.add('hoja');
+    d.querySelectorAll('a').forEach(a => a.addEventListener('click', () => d.close()));
+    d.querySelectorAll('[data-pulsar]').forEach(b => b.onclick = () => document.getElementById(b.dataset.pulsar)?.click());
+  });
   document.getElementById('salir').onclick = async () => {
     if (db.demo) { localStorage.removeItem('vetlosandes-modo'); location.reload(); return; }
     const pend = await db.pendientes();
@@ -459,6 +507,29 @@ function marco(activa) {
   const est = document.getElementById('estado-sync');
   if (est) { est.onclick = () => db.sincronizar(); db.estado().then(pintarEstado); }
   return document.getElementById('vista');
+}
+// Accesos directos: lo que más se hace en el día, desde cualquier pantalla.
+function dialogoAccesos() {
+  const accesos = [
+    ['agenda', 'Nueva cita', 'Agenda una hora', () => dialogoCita({ inicio: `${fechaISO(new Date())}T09:00`, veterinario: yo.agenda_nombre || veterinarios()[0] })],
+    ['pacientes', 'Nuevo paciente', 'Crea la ficha y su tutor', () => dialogoPaciente({}, null)],
+    ...(incluye(plan(), 'caja') ? [['caja', 'Nueva venta', 'Cobra sin pasar por la ficha', () => gestion.nuevaVenta()]] : []),
+    ['recordatorios', 'Enviar recordatorios', 'Citas y vacunas por WhatsApp', () => { location.hash = '#/recordatorios'; }]
+  ];
+  dialogo(`<div class="fila"><h2 class="crece">¿Qué necesitas hacer?</h2><button class="btn chico sec" data-cerrar>Cerrar</button></div>
+    <input id="acc-buscar" type="search" placeholder="Buscar paciente, tutor, teléfono o RUT" aria-label="Buscar paciente">
+    <div class="lista" id="acc-res" style="margin-top:8px"></div>
+    <div class="accesos">${accesos.map(([i, t, s], n) => `<button type="button" class="item" data-acc="${n}">${ico(i)}<span class="crece"><b>${t}</b><span class="sutil">${s}</span></span></button>`).join('')}</div>`, d => {
+    d.classList.add('hoja');
+    d.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => { d.close(); accesos[Number(b.dataset.acc)][3](); });
+    const res = d.querySelector('#acc-res'); let t;
+    d.querySelector('#acc-buscar').oninput = e => { clearTimeout(t); t = setTimeout(async () => {
+      const q = e.target.value.trim(); if (q.length < 2) { res.innerHTML = ''; return; }
+      const ps = (await db.buscarPacientes(q)).slice(0, 6);
+      res.innerHTML = ps.map(p => `<a class="item" href="#/paciente/${p.id}"><span class="crece"><b>${esc(p.nombre)} <span class="sutil">· ${esc(p.especie)}</span></b><span class="sutil">${esc(p.tutor?.nombre || '')}</span></span></a>`).join('') || '<p class="sutil">Sin resultados</p>';
+      res.querySelectorAll('a').forEach(a => a.addEventListener('click', () => d.close()));
+    }, 250); };
+  });
 }
 async function mostrar() {
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -587,8 +658,12 @@ async function vistaAgenda(el, r) {
   if (quien) citas = citas.filter(c => c.veterinario === quien);
   const ahora = new Date();
   const libresDe = (v, d, suyas) => {
-    const ocupadas = new Set(suyas.filter(c => c.estado !== 'cancelada').map(c => horaDe(new Date(c.inicio))));
-    return bloques(v, d).filter(h => !ocupadas.has(h) && new Date(`${fechaISO(d)}T${h}`) > ahora && !horaCerrada(bloqueos, v, d, h));
+    // Una cita ocupa toda su duración, no solo la hora en que parte.
+    const ocupadas = suyas.filter(c => c.estado !== 'cancelada').map(c => { const a = new Date(c.inicio).getTime(); return [a, a + (c.duracion_min || minutosCita()) * 60000]; });
+    return bloques(v, d).filter(h => {
+      const a = new Date(`${fechaISO(d)}T${h}`).getTime(), z = a + minutosCita() * 60000;
+      return a > ahora.getTime() && !ocupadas.some(([x, y]) => x < z && y > a) && !horaCerrada(bloqueos, v, d, h);
+    });
   };
   // Cierre que afecta a lo que se está mirando (toda la clínica o el profesional filtrado).
   const cierreVista = d => quien ? cierresDe(bloqueos, quien, d) : bloqueos.filter(b => !b.veterinario && b.desde <= fechaISO(d) && b.hasta >= fechaISO(d));
@@ -610,14 +685,17 @@ async function vistaAgenda(el, r) {
       const suyas = delDia(dia).filter(c => c.veterinario === v);
       const filas = [...suyas.map(c => ({ h: horaDe(new Date(c.inicio)), c })), ...libresDe(v, dia, suyas).map(h => ({ h }))].sort((a, b) => a.h.localeCompare(b.h));
       const susCierres = cierresDe(bloqueos, v, dia).filter(b => b.veterinario);
-      return `<section><h2><span class="punto" style="background:${colorVet(v)}"></span>${esc(v)}</h2>${susCierres.map(b => avisoCierre(b)).join('')}<div class="lista">${filas.length ? filas.map(({ h, c }) => c ? `
+      // Las horas libres seguidas van juntas en una fila, para que las citas del día se vean de un vistazo.
+      const tramos = [];
+      filas.forEach(x => { if (x.c) tramos.push(x); else if (tramos.at(-1)?.libres) tramos.at(-1).libres.push(x.h); else tramos.push({ libres: [x.h] }); });
+      return `<section><h2><span class="punto" style="background:${colorVet(v)}"></span>${esc(v)}</h2>${susCierres.map(b => avisoCierre(b)).join('')}<div class="lista">${tramos.length ? tramos.map(({ h, c, libres }) => c ? `
         <button class="item" data-cita="${c.id}" style="text-align:left;cursor:pointer">
           <span class="hora">${h}</span>
           <span class="crece"><b>${esc(c.mascota || 'Sin mascota')}${c.especie ? ` <span class="sutil">· ${esc(c.especie)}</span>` : ''}</b>
             <span class="sutil">${esc(c.tutor_nombre || '')}${c.motivo ? ' · ' + esc(c.motivo) : ''}</span></span>
           <span class="fila" style="flex-direction:column;align-items:flex-end">
             <span class="chip ${c.estado}">${ESTADOS[c.estado]}</span>${c.origen === 'web' ? '<span class="chip web">Web</span>' : ''}</span>
-        </button>` : `<button class="item libre" data-libre="${esc(v)}|${fechaISO(dia)}|${h}"><span class="hora">${h}</span><span class="crece">Libre · agendar</span></button>`).join('')
+        </button>` : `<div class="libres"><span class="sutil">Horas libres · toca para agendar</span>${libres.map(x => `<button class="libre" data-libre="${esc(v)}|${fechaISO(dia)}|${x}">${x}</button>`).join('')}</div>`).join('')
         : `<p class="vacio">${diaCerrado(bloqueos, v, dia) ? 'Agenda cerrada este día' : 'No atiende este día'}</p>`}</div></section>`;
     }).join('') || `<p class="vacio">Aún no hay profesionales con agenda. ${yo.rol === 'admin' ? 'Ve a <a href="#/equipo">Equipo</a> y asigna a cada uno su nombre en la agenda y su horario.' : ''}</p>`}</div>`;
   } else if (modo === 'semana') {
@@ -643,19 +721,20 @@ async function vistaAgenda(el, r) {
   }
 
   const total = citas.filter(c => c.estado !== 'cancelada' && (modo !== 'mes' || new Date(c.inicio).getMonth() === dia.getMonth())).length;
-  el.innerHTML = `<div class="cabecera"><h1>Agenda</h1>
+  el.innerHTML = `<div class="cabecera cab-agenda"><h1>Agenda</h1>
       <div class="dia"><a class="btn sec chico" href="${irA(paso(-1))}" aria-label="Anterior">‹</a>
       <a class="btn sec chico" href="${irA(new Date())}">Hoy</a>
       <input type="date" id="fecha" value="${fechaISO(dia)}">
       <a class="btn sec chico" href="${irA(paso(1))}" aria-label="Siguiente">›</a>
-      ${esAdmin ? '<button class="btn sec" id="cerrar-agenda">Cerrar agenda</button>' : ''}<button class="btn" id="nueva">+ Nueva cita</button></div></div>
+      <button class="btn" id="nueva">+ Nueva cita</button></div></div>
     <div class="agenda-barra">
       <div class="segmento" role="group" aria-label="Vista">${[['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']].map(([v, t]) => `<a href="${irA(dia, v)}" class="${v === modo ? 'activo' : ''}">${t}</a>`).join('')}</div>
       <div class="segmento vets" role="group" aria-label="Profesional"><a href="${irA(dia, modo, '')}" class="${quien ? '' : 'activo'}">Todos</a>${todos.map(v => `<a href="${irA(dia, modo, v)}" class="${v === quien ? 'activo' : ''}"><span class="punto" style="background:${colorVet(v)}"></span>${esc(v)}</a>`).join('')}</div>
     </div>
     <div id="aviso-sol"></div>
     <p class="sutil" style="margin:4px 0 12px">${esc(titulo)}${modo !== 'dia' ? ` · ${total} cita${total === 1 ? '' : 's'}${quien ? ' de ' + esc(quien) : ''}` : ''}</p>
-    ${cuerpo}`;
+    ${cuerpo}
+    ${esAdmin ? '<div class="fila agenda-pie"><button class="btn chico sec" id="cerrar-agenda">Cerrar agenda (feriado, vacaciones…)</button></div>' : ''}`;
   el.querySelector('#fecha').onchange = e => e.target.value && (location.hash = irA(deISO(e.target.value)));
   if (incluye(plan(), 'clientes')) clientes.pendientes().then(n => { if (n) el.querySelector('#aviso-sol').innerHTML = `<a class="aviso-sol" href="#/clientes?t=solicitudes"><b>${n} hora${n > 1 ? 's' : ''} pedida${n > 1 ? 's' : ''} desde el portal</b> · toca para agendar</a>`; }).catch(() => {});
   el.querySelector('#nueva').onclick = () => dialogoCita({ inicio: `${fechaISO(dia)}T09:00`, veterinario: quien || yo.agenda_nombre || vets[0] });

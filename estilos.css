@@ -33,11 +33,9 @@ nav.menu .pie button{margin-top:6px}
 main{padding:24px clamp(14px,3vw,36px) 40px;max-width:1100px;width:100%}
 @media (max-width:760px){
   .marco{grid-template-columns:1fr}
-  nav.menu{position:fixed;bottom:0;left:0;right:0;top:auto;height:auto;flex-direction:row;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:20}
-  nav.menu .marca,nav.menu .pie{display:none}
+  nav.menu{display:none}
   .barra-movil{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--agua);border-bottom:1px solid var(--agua-2);position:sticky;top:0;z-index:15}
   .barra-movil .marca{font-size:14px;color:var(--agua-tinta)}
-  nav.menu a{flex-direction:column;gap:2px;font-size:11px;padding:6px 8px}
   main{padding-bottom:calc(var(--nav) + 30px)}
 }
 .ico{width:20px;height:20px;flex:none}
@@ -313,11 +311,6 @@ ul.seguro{padding-left:20px}ul.seguro li{margin:5px 0}
 @media (prefers-reduced-motion:reduce){#bienvenida img{animation:none}#bienvenida{animation-delay:.8s}}
 
 /* Gestión: caja, inventario y panel gerencial */
-@media (max-width:760px){
-  nav.menu{justify-content:flex-start;overflow-x:auto;scrollbar-width:none}
-  nav.menu::-webkit-scrollbar{display:none}
-  nav.menu a{flex:0 0 auto;min-width:64px}
-}
 .totales{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin:12px 0 4px}
 .totales div{background:var(--celeste);border-radius:10px;padding:8px 14px;display:flex;flex-direction:column;align-items:flex-end;min-width:110px}
 .totales span{font-size:12px;color:var(--gris);font-weight:600}.totales b{font-size:20px;color:var(--azul)}
@@ -434,3 +427,48 @@ form.filtros label{display:flex;flex-direction:column;font-size:13px}
 .plan-error{background:#fbecef;border-color:#f1c6cf;color:var(--mal)}
 .plan-mp{margin:-2px 0 0;font-size:12px;color:var(--gris);text-align:center}
 .sutil-claro{font-size:11px;font-weight:500;opacity:.75}
+
+/* Menú agrupado, barra inferior del teléfono y accesos directos */
+nav.menu{overflow-y:auto;scrollbar-width:thin;padding-bottom:0}
+nav.menu>*{flex:none}
+nav.menu a:not(.marca,.plan-menu),.menu-hoja a:not(.plan-menu){padding:7px 12px}
+nav.menu .marca{margin-bottom:6px}
+nav.menu .crear{justify-content:center;margin:0 0 4px}
+nav.menu .pie{position:sticky;bottom:0;background:var(--agua);padding:10px 8px 14px}
+.menu-grupo h2,.menu-grupo summary{font-size:12px;font-weight:600;color:var(--gris);margin:8px 12px 2px}
+.menu-grupo summary{cursor:pointer;padding:6px 0}
+.barra-inferior{display:none}
+.agenda-pie{margin-top:18px}
+.libres{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0}
+.libres .sutil{width:100%;font-size:13px}
+.libres .libre{border:1px dashed #cfc8bf;border-radius:9px;padding:9px 12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--azul)}
+dialog.hoja h2{margin:0}
+dialog.hoja .fila{margin-bottom:12px}
+.fila>.crece{flex:1}
+.accesos{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:12px}
+.accesos .item{text-align:left;cursor:pointer;color:var(--tinta)}
+.accesos .ico{color:var(--calipso)}
+.menu-hoja .menu-grupo{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-bottom:8px}
+.menu-hoja .menu-grupo h2,.menu-hoja .menu-grupo summary{grid-column:1/-1;margin-left:4px}
+.menu-hoja a:not(.plan-menu){display:flex;gap:10px;align-items:center;min-height:44px;border-radius:10px;text-decoration:none;color:var(--agua-tinta);background:var(--agua)}
+.menu-hoja a.activo:not(.plan-menu){background:var(--lila-2);color:var(--azul);font-weight:600}
+.menu-hoja a.bloqueado{opacity:.6}
+.menu-hoja a .candado{font-style:normal;font-size:11px;margin-left:auto}
+@media (max-width:760px){
+  .marco{grid-template-rows:auto 1fr}
+  .barra-movil{justify-content:space-between}
+  .barra-movil .marca{min-width:0}
+  .barra-movil .btn{flex:none}
+  .barra-inferior{position:fixed;bottom:0;left:0;right:0;z-index:20;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--agua);border-top:1px solid var(--agua-2);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .barra-inferior a,.barra-inferior button{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;min-height:50px;border:0;background:none;border-radius:10px;font-size:11px;color:var(--agua-tinta);text-decoration:none;cursor:pointer}
+  .barra-inferior .activo{background:var(--lila-2);color:var(--azul);font-weight:700}
+  .barra-inferior .candado{position:absolute;top:2px;right:8px;font-style:normal;font-size:10px}
+  dialog.hoja{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:18px 18px 0 0}
+  .cab-agenda .dia{width:100%;flex-wrap:nowrap}
+  .cab-agenda .dia input{flex:1;min-width:0;padding:9px 6px}
+  .cab-agenda{position:relative}
+  .cab-agenda #nueva{position:absolute;top:-4px;right:0}
+  .cab-agenda h1{min-height:36px}
+  .v-kpi{padding:10px 12px}.v-kpi b{font-size:20px}
+}
+nav.menu a{scroll-margin:40px 0 100px}
