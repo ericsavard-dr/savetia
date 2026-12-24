@@ -473,3 +473,10 @@ dialog.hoja .fila{margin-bottom:12px}
 }
 nav.menu a{scroll-margin:40px 0 100px}
 .aviso-sol.fila{display:flex;flex-wrap:nowrap}
+.opinion{max-width:720px}
+.pregunta{border:1px solid var(--borde);margin:0 0 12px;min-width:0}
+.pregunta legend{float:left;width:100%;font-size:16px;font-weight:600;color:var(--tinta);padding:0;margin-bottom:8px}
+.pregunta legend .sutil{font-weight:400}
+.pregunta legend~*{clear:both}
+.pregunta .opciones{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:8px}
+.pregunta .check{min-height:36px}

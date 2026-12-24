@@ -104,7 +104,7 @@ export function montarBianca(opciones) {
   abrirBtn.innerHTML = '<span class="bianca-avatar">B</span><span>Pregúntale a Bianca</span>';
   const panel = document.createElement('section');
   panel.id = 'bianca'; panel.className = 'bianca'; panel.hidden = true; panel.setAttribute('aria-label', 'Bianca, asistente');
-  panel.innerHTML = `<header><span class="bianca-avatar">B</span><div class="crece"><b>Bianca</b><span>Tu asistente en la app</span></div>
+  panel.innerHTML = `<header><span class="bianca-avatar">B</span><div class="crece"><b>Bianca</b><span>Orienta, no reemplaza a tu veterinario</span></div>
       ${puedeHablar ? '<button type="button" class="btn chico sec" data-b="voz" title="Bianca responde en voz alta" aria-pressed="false">🔇</button>' : ''}
       <button type="button" class="btn chico sec" data-b="reiniciar" title="Empezar de nuevo">Inicio</button>
       <button type="button" class="btn chico sec" data-b="cerrar" aria-label="Cerrar">✕</button></header>
@@ -201,11 +201,23 @@ export function montarBianca(opciones) {
     const guia = GUIA.map(x => [x, puntaje(x.claves + ' ' + x.q)]).sort((a, b) => b[1] - a[1]);
     return { sint: sint[1] ? sint[0] : null, guia: guia.filter(([, p]) => p > 0 && p >= guia[0][1] - 0).slice(0, 3).map(([x]) => x), mejor: guia[0][1] };
   }
+  // Antes de la primera pregunta libre se pide permiso: sale hacia un servicio de IA fuera de Chile.
+  const CLAVE_IA = 'bianca-ia:' + (opciones.cuenta || '');
+  let permisoIA = null;
+  try { permisoIA = localStorage.getItem(CLAVE_IA); } catch { /* sin almacenamiento */ }
+  function pedirPermisoIA(texto) {
+    limpiar();
+    burbuja('Tu pregunta y los datos de tus mascotas se envían a un servicio de inteligencia artificial fuera de Chile para responderte. Bianca orienta y no reemplaza a tu veterinario. Ante una urgencia, llama a tu clínica.', 'bot');
+    const elegir = v => { permisoIA = v; try { if (v === 'si') localStorage.setItem(CLAVE_IA, v); } catch { /* solo por esta vez */ } limpiar(); preguntaLibre(texto); };
+    boton('Aceptar y preguntar', () => elegir('si'));
+    boton('Responder sin enviar mis datos', () => elegir('no'), 'sec');
+  }
   async function preguntaLibre(texto) {
+    if (opciones.preguntarIA && navigator.onLine && !permisoIA) return pedirPermisoIA(texto);
     ocupado = true; limpiar(); yo(texto);
     historial.push({ role: 'user', content: texto });
     let respondido = false;
-    if (opciones.preguntarIA && navigator.onLine) {
+    if (opciones.preguntarIA && navigator.onLine && permisoIA === 'si') {
       const espera = burbuja('<span class="esc"><i></i><i></i><i></i></span>', 'bot');
       try {
         const r = await opciones.preguntarIA(historial.slice(-12), ctx().m.paciente.id);
@@ -230,7 +242,7 @@ export function montarBianca(opciones) {
         await dice(['Encontré esto. ¿Cuál se parece más a lo que buscas?']);
         b.guia.forEach(x => boton(x.q, () => { yo(x.q); responderGuia(x); }));
       } else {
-        await dice([opciones.preguntarIA ? 'No pude conectarme para responder eso ahora. Prueba eligiendo un tema, o escribe a la clínica.' : 'No encontré eso en la guía. Prueba eligiendo un tema, o escribe a la clínica y te responden.']);
+        await dice([opciones.preguntarIA && permisoIA === 'si' ? 'No pude conectarme para responder eso ahora. Prueba eligiendo un tema, o escribe a la clínica.' : 'No encontré eso en la guía. Prueba eligiendo un tema, o escribe a la clínica y te responden.']);
         botonesIr(['contacto']);
       }
     }

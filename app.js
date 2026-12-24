@@ -1,5 +1,5 @@
 import { createClient } from './vendor/supabase.js';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, PRODUCTO } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, PRODUCTO, MOSTRAR_PLANES, VERSION_LEGAL } from './config.js';
 import { armarContenido, generarPDF, generarCarnet, nombreCarnet, huella, nuevoCodigo, nombreArchivo, EXAMENES } from './documentos.js';
 import { demo, metricasDemo } from './datos.js';
 import { abrirPanelVendedor } from './vendedor.js';
@@ -8,11 +8,12 @@ import { crearGestion, pesos } from './gestion.js';
 import { crearHospital } from './hospital.js';
 import { crearClientes, SERVICIOS_PORTAL, ESTADOS_PRES } from './clientes.js';
 import { crearAdmin } from './admin.js';
+import { crearOpiniones } from './opiniones.js';
 import { crearCobros } from './cobros.js';
 import { montarBianca } from './bianca.js';
 import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
-import { planDe, incluye, limite, pantallaBloqueada, tarjetasPlanes, activarPeriodos, textoLimite, vencido, RESUMEN, MODULO } from './planes.js';
+import { planDe, incluye, limite, pantallaBloqueada, tarjetasPlanes, activarPeriodos, textoLimite, vencido, RESUMEN, MODULO, PRUEBA_COMPLETA, enPruebaCompleta } from './planes.js';
 import { especieDiagrama, editorOdontograma, editorMapa, odontogramaSVG, mapaSVG, resumenOdontograma, textoHallazgo } from './diagramas.js';
 
 // Muestra (solo lectura) el mapa del cuerpo y el odontograma guardados en una consulta.
@@ -144,6 +145,20 @@ const admin = crearAdmin({ get db() { return db; }, get yo() { return yo; }, get
 const cobros = crearCobros({ get db() { return db; }, get yo() { return yo; }, get clinica() { return clinica; },
   esc, dialogo, avisar, intentar, datosForm, fechaISO, fechaCorta, opciones, numeroWA, mostrar: () => mostrar(), refrescar: () => refrescarDatos() });
 gestion.usarCobros(cobros);
+const ENLACE_AVISOS = '<a href="avisos.html" target="_blank" rel="noopener">Avisos legales y privacidad</a>';
+// Casilla de aceptación: solo aparece cuando VERSION_LEGAL tiene una versión publicada (config.js).
+const casillaLegal = html => VERSION_LEGAL ? `<label class="check"><input type="checkbox" name="acepto" required> <span>${html}</span></label>` : '';
+const enlaceLegal = (id, texto) => `<a href="avisos.html#${id}" target="_blank" rel="noopener">${texto}</a>`;
+const aceptacion = que => VERSION_LEGAL ? { [que + '_version']: VERSION_LEGAL, [que + '_fecha']: new Date().toISOString() } : {};
+// Cuestionario de quienes prueban la app (opiniones.js). En el modo de ejemplo queda solo en este equipo.
+const DEMO_OPINION = 'savetia-opinion-demo';
+const opinionDemo = () => { try { return JSON.parse(localStorage.getItem(DEMO_OPINION)); } catch { return null; } };
+const opiniones = crearOpiniones({ esc, avisar, usuario: () => yo?.id,
+  enviar: async r => {
+    if (db.demo) return localStorage.setItem(DEMO_OPINION, JSON.stringify({ creado: new Date().toISOString(), clinica: clinica.nombre, nombre: yo.nombre, correo: yo.correo, respuestas: r }));
+    const { error } = await sb.rpc('enviar_opinion', { p: r }); if (error) throw error;
+  },
+  anterior: async () => { if (db.demo) return opinionDemo()?.respuestas || null; const { data, error } = await sb.rpc('mi_opinion'); if (error) throw error; return data; } });
 const configurado = SUPABASE_URL && SUPABASE_ANON_KEY;
 const llegoDeInvitacion = /type=(invite|recovery)/.test(location.hash);
 
@@ -183,6 +198,9 @@ async function entrar(usuario) {
     if (vendedor) return abrirPanelVendedor($app, {
       cargar: async () => { const { data, error } = await sb.rpc('metricas_plataforma'); if (error) throw error; return data; },
       cambiarPlan: async (id, plan, hasta) => { const { error } = await sb.rpc('cambiar_plan', { p_clinica: id, p_plan: plan, p_hasta: hasta }); if (error) throw error; },
+      opiniones: async () => { const { data, error } = await sb.rpc('ver_opiniones'); if (error) throw error; return data; },
+      pruebas: async () => { const { data, error } = await sb.rpc('ver_pruebas'); if (error) throw error; return data; },
+      activarPrueba: async (id, hasta) => { const { error } = await sb.rpc('activar_prueba', { p_clinica: id, p_hasta: hasta }); if (error) throw error; },
       salir: () => sb.auth.signOut().then(() => location.reload()),
       irClinica: yo?.clinica_id ? () => { sessionStorage.setItem('ver-clinica', '1'); entrar(usuario); } : null
     });
@@ -213,13 +231,14 @@ async function entrar(usuario) {
   pedirManual();
 
   clinica = await db.clinica();
+  cargarPrueba();
   db.alCambiar(e => {
     if (e.cambio) { if (!document.querySelector('dialog[open]') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) refrescarDatos(); }
     else pintarEstado(e);
   });
   arrancarRutas();
 }
-async function refrescarDatos() { equipo = await db.perfiles(); yo = equipo.find(p => p.id === yo.id) || yo; clinica = await db.clinica(); mostrar(); }
+async function refrescarDatos() { equipo = await db.perfiles(); yo = equipo.find(p => p.id === yo.id) || yo; clinica = await db.clinica(); cargarPrueba(); mostrar(); }
 
 // Indicador de conexión y cambios pendientes.
 function pintarEstado(e) {
@@ -266,6 +285,8 @@ function pantallaCrearClinica(usuario) {
       <label>Nombre de la clínica<input name="nombre" required></label>
       <label>Ciudad<input name="ciudad"></label>
       <label>Teléfono<input name="telefono" type="tel"></label>
+      ${casillaLegal(`Represento a esta clínica y acepto el ${enlaceLegal('encargo', 'Encargo de tratamiento de datos')}. La clínica cuenta con autorización de sus tutores para registrar sus datos.`)}
+      <p class="sutil">Registra datos de tutores solo si te autorizaron. Si estás probando, usa datos inventados.</p>
       <button class="btn">Crear clínica</button><p class="sutil" id="msg"></p>
       <a href="#" id="salir" class="sutil">Cerrar sesión</a>
     </form></div></div>`;
@@ -273,6 +294,10 @@ function pantallaCrearClinica(usuario) {
   const f = document.getElementById('f-clinica');
   f.onsubmit = async e => {
     e.preventDefault(); const v = datosForm(f);
+    if (VERSION_LEGAL) {
+      const { error: e1 } = await sb.auth.updateUser({ data: aceptacion('encargo') });
+      if (e1) { document.getElementById('msg').textContent = 'No se pudo registrar tu aceptación. Inténtalo de nuevo.'; return; }
+    }
     const { error } = await sb.rpc('crear_clinica', { p_nombre: v.nombre, p_ciudad: v.ciudad, p_telefono: v.telefono });
     if (error) { document.getElementById('msg').textContent = error.message; return; }
     entrar(usuario);
@@ -291,12 +316,12 @@ function pantallaSinConfigurar() {
     <div class="versiones">
       <button class="version" id="demo"><b>Clínica veterinaria</b><span>Administrador, veterinario o recepción: agenda, fichas, recetas y equipo.</span></button>
       <button class="version" id="demo-tutor"><b>Tutor de una mascota</b><span>Historial de sus mascotas, vacunas, citas, recetas, sus datos y Bianca.</span></button>
-      <button class="version" id="demo-vendedor"><b>Vendedor de la app</b><span>Tus clínicas clientes, planes y cómo usan el servicio.</span></button>
+      <button class="version" id="demo-vendedor"><b>Vendedor de la app</b><span>Tus clínicas clientes y cómo usan el servicio.</span></button>
     </div>
     <p style="text-align:center;margin:14px 0 0"><a href="#" id="ver-instalar">Cómo instalar la app en tu equipo</a></p></div></div>`;
   document.getElementById('demo').onclick = entrarDemo;
   document.getElementById('demo-tutor').onclick = portalDemo;
-  document.getElementById('demo-vendedor').onclick = () => abrirPanelVendedor($app, { cargar: async () => metricasDemo(), cambiarPlan: async () => { }, salir: () => location.reload(), demo: true });
+  document.getElementById('demo-vendedor').onclick = () => abrirPanelVendedor($app, { cargar: async () => metricasDemo(), cambiarPlan: async () => { }, opiniones: async () => [opinionDemo()].filter(Boolean), pruebas: async () => [], activarPrueba: async () => { }, salir: () => location.reload(), demo: true });
   document.getElementById('ver-instalar').onclick = e => { e.preventDefault(); dialogoInstalar(); };
 }
 
@@ -380,19 +405,23 @@ function pantallaLogin(mensaje = '') {
       <label>Correo<input name="correo" type="email" autocomplete="username" required></label>
       <label>Contraseña<input name="clave" type="password" autocomplete="current-password" minlength="8" required></label>
       <label class="check" id="l-recordar"><input type="checkbox" name="recordar" checked> Recordar mi cuenta en este equipo</label>
+      <div id="l-legal" hidden>${casillaLegal(`Leí y acepto los ${enlaceLegal('terminos', 'Términos de uso')} y la ${enlaceLegal('privacidad', 'Política de privacidad')} de SaVetia.`)}</div>
       <button class="btn" id="b-entrar">Entrar</button>
       <p class="sutil" id="msg">${esc(mensaje)}</p>
       <a href="#" id="olvide" class="sutil">Olvidé mi contraseña</a>
       <a href="#" id="registro" class="sutil">¿Primera vez? Crear una cuenta</a>
       <a href="#" id="ver-instalar" class="sutil">Cómo instalar la app</a>
+      <a href="avisos.html" target="_blank" rel="noopener" class="sutil">Avisos legales y privacidad</a>
     </form></div></div>`;
   document.getElementById('ver-instalar').onclick = e => { e.preventDefault(); dialogoInstalar(); };
   const f = document.getElementById('f-login'), msg = document.getElementById('msg');
   let creando = false;
+  if (f.acepto) f.acepto.disabled = true;   // oculta y sin exigir hasta elegir "Crear una cuenta"
   document.getElementById('registro').onclick = e => {
     e.preventDefault(); creando = !creando;
     document.getElementById('l-nombre').hidden = !creando;
     document.getElementById('l-recordar').hidden = creando;
+    document.getElementById('l-legal').hidden = !creando; if (f.acepto) f.acepto.disabled = !creando;
     document.getElementById('b-entrar').textContent = creando ? 'Crear cuenta' : 'Entrar';
     e.target.textContent = creando ? 'Ya tengo cuenta' : '¿Primera vez? Crear una cuenta';
   };
@@ -402,7 +431,7 @@ function pantallaLogin(mensaje = '') {
     if (creando) {
       msg.textContent = 'Creando cuenta…';
       const { data, error } = await sb.auth.signUp({ email: correo, password: clave,
-        options: { data: { nombre: nombre || '' }, emailRedirectTo: location.href.split('#')[0] } });
+        options: { data: { nombre: nombre || '', ...aceptacion('terminos') }, emailRedirectTo: location.href.split('#')[0] } });
       if (error) { msg.textContent = 'No se pudo crear: ' + error.message; return; }
       if (!data.session) { msg.textContent = 'Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve a entrar.'; return; }
       return entrar(data.user);
@@ -461,8 +490,29 @@ const RUTAS = { agenda: vistaAgenda, pacientes: vistaPacientes, paciente: vistaP
   peluqueria: (el, r) => clientes.vistaPeluqueria(el, r), clientes: (el, r) => clientes.vistaClientes(el, r),
   compras: (el, r) => admin.vistaCompras(el, r), turnos: (el, r) => admin.vistaTurnos(el, r), auditoria: (el, r) => admin.vistaAuditoria(el, r),
   boletas: (el, r) => cobros.vistaBoletas(el, r),
+  opinion: el => opiniones.vista(el),
   planes: vistaPlanes, instrucciones: vistaInstrucciones };
 const plan = () => planDe(clinica, db.demo);
+// Prueba completa: todas las funciones con topes de pacientes y veterinarios. La fecha se recuerda para trabajar sin conexión.
+let pruebaHasta = null;
+const pruebaCompleta = () => db.demo ? localStorage.getItem('savetia-plan-demo') === PRUEBA_COMPLETA.nombre : enPruebaCompleta(clinica, pruebaHasta);
+async function cargarPrueba() {
+  if (db.demo) return;
+  const clave = 'savetia-prueba:' + clinica?.id;
+  pruebaHasta = localStorage.getItem(clave);
+  if (!navigator.onLine) return;
+  const { data, error } = await sb.rpc('mi_prueba').then(r => r, e => ({ error: e }));
+  if (error) return;
+  pruebaHasta = data || null;
+  if (data) localStorage.setItem(clave, data); else localStorage.removeItem(clave);
+}
+const topePacientes = () => pruebaCompleta() ? PRUEBA_COMPLETA.pacientes : limite(plan(), 'pacientes');
+// ¿Cabe una persona más con este rol? En la prueba completa solo cuentan quienes no son de recepción.
+const cabeUsuario = (rol, invitaciones, menos = null) => {
+  const activos = equipo.filter(p => p.activo && p.id !== menos), cuenta = l => l.filter(x => x.rol !== 'recepcion').length;
+  return pruebaCompleta() ? rol === 'recepcion' || cuenta(activos) + cuenta(invitaciones) < PRUEBA_COMPLETA.veterinarios
+    : activos.length + invitaciones.length < limite(plan(), 'usuarios');
+};
 function arrancarRutas() {
   window.onhashchange = mostrar;
   // Al abrir la app vuelve a la última sección usada en este equipo (los accesos directos del ícono traen parámetros y se respetan).
@@ -501,8 +551,8 @@ function marco(activa) {
   const conCandado = secciones.filter(([r]) => !enPlan(r));
   const listaMenu = visibles.map(([g, xs]) => [g, xs.filter(([r]) => enPlan(r))]).filter(([, xs]) => xs.length)
     .map(([g, xs]) => `<div class="menu-grupo"><h2>${g}</h2>${xs.map(enlace).join('')}</div>`).join('')
-    + (conCandado.length ? `<details class="menu-grupo"${conCandado.some(([r]) => r === activa) ? ' open' : ''}><summary>Más funciones con un plan (${conCandado.length})</summary>${conCandado.map(enlace).join('')}</details>` : '')
-    + (plan() === 'Prueba' ? `<a href="#/planes" class="plan-menu${activa === 'planes' ? ' activo' : ''}"><b>${vencido(clinica) ? 'Tu plan venció' : 'Prueba gratis'}</b><span>Ver planes y desbloquear todo</span></a>` : '');
+    + (conCandado.length ? `<details class="menu-grupo"${conCandado.some(([r]) => r === activa) ? ' open' : ''}><summary>${MOSTRAR_PLANES ? 'Más funciones con un plan' : 'Se abren al activar tu prueba'} (${conCandado.length})</summary>${conCandado.map(enlace).join('')}</details>` : '')
+    + (!MOSTRAR_PLANES ? `<a href="#/opinion" class="plan-menu${activa === 'opinion' ? ' activo' : ''}"><b>Dar mi opinión</b><span>${opiniones.enviada() ? '¡Gracias! Puedes corregirla' : 'Prueba sin compromiso'}</span></a>` : plan() === 'Prueba' ? `<a href="#/planes" class="plan-menu${activa === 'planes' ? ' activo' : ''}"><b>${vencido(clinica) ? 'Tu plan venció' : 'Prueba gratis'}</b><span>Ver planes y desbloquear todo</span></a>` : '');
   // Barra del teléfono: tres secciones fijas, la última que se eligió en "Más" y el botón "Más".
   const fijas = ['agenda', 'pacientes', enPlan('caja') ? 'caja' : 'recordatorios'];
   const mem = leerMenu(), existe = r => secciones.some(([x]) => x === r);
@@ -518,7 +568,7 @@ function marco(activa) {
       <div class="pie">${esc(yo.nombre)}${db.demo ? ' · <b>modo prueba</b>' : ''}<br>
         ${!db.demo && sessionStorage.getItem('ver-clinica') ? '<button class="btn chico sec" id="ir-vendedor">Panel del vendedor</button> ' : ''}<button class="btn chico sec" id="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>
     </nav><header class="barra-movil"><a class="marca" href="#/clinica">${logoClinica(clinica.logo)}<span>${esc(clinica.nombre)}</span></a><button class="btn" data-accesos>+ Crear</button></header><main id="vista"></main>
-    <nav class="barra-inferior" aria-label="Menú rápido">${barra.map(enlace).join('')}<button type="button" id="ver-mas"${activa === 'planes' ? ' class="activo"' : ''}>${ico('mas')}<span>Más</span></button></nav></div>${db.demo ? '' : '<button id="estado-sync" class="estado-sync"></button>'}`;
+    <nav class="barra-inferior" aria-label="Menú rápido">${barra.map(enlace).join('')}<button type="button" id="ver-mas"${['planes', 'opinion'].includes(activa) ? ' class="activo"' : ''}>${ico('mas')}<span>Más</span></button></nav></div>${db.demo ? '' : '<button id="estado-sync" class="estado-sync"></button>'}`;
   document.querySelector('nav.menu').scrollTop = scrollMenu;
   document.querySelector('nav.menu a.activo')?.scrollIntoView({ block: 'nearest' });
   document.querySelectorAll('[data-accesos]').forEach(b => b.onclick = dialogoAccesos);
@@ -607,6 +657,7 @@ document.addEventListener('click', async e => {
 
 async function vistaPlanes(el, r) {
   const resultado = r?.params?.get('pago');
+  if (!MOSTRAR_PLANES && !resultado) { location.replace('#/agenda'); return; }
   if (resultado === 'ok') { // vuelve de Mercado Pago: el aviso de pago activa el plan en segundos
     for (let i = 0; i < 6 && !db.demo; i++) { clinica = await db.clinica(); if (plan() !== 'Prueba') break; await new Promise(res => setTimeout(res, 2500)); }
     try { if (!db.demo) clinica = (await sb.from('clinicas').select('*').eq('id', clinica.id).single()).data || clinica; } catch { /* sin conexión */ }
@@ -619,7 +670,7 @@ async function vistaPlanes(el, r) {
   el.innerHTML = `<div class="cabecera"><h1>Planes de SaVetia</h1></div>${aviso}
     <div class="tarjeta plan-aviso"><p><b>${p === 'Prueba' ? (vencido(clinica) ? `Tu plan ${esc(clinica.plan)} venció: la clínica volvió a la prueba gratis.` : 'Estás usando la prueba gratis.') : `Tu plan es ${esc(p)}${clinica.plan_hasta && !db.demo ? ', vigente hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : ''}.`}</b></p>
       <p class="sutil">${p === 'Prueba' ? 'Incluye ' + RESUMEN.Prueba.join(', ').toLowerCase() + '. ' : ''}Al cambiar de plan se activa al tiro y tus datos se mantienen.</p></div>
-    ${tarjetasPlanes(p, p === 'Prueba' ? 'Profesional' : null, clinica, 12, puedePagar)}
+    ${MOSTRAR_PLANES ? tarjetasPlanes(p, p === 'Prueba' ? 'Profesional' : null, clinica, 12, puedePagar) : ''}
     <div id="mis-pagos"></div>
     ${db.demo ? `<h2>Modo prueba</h2><label style="max-width:320px">Ver la app como si la clínica tuviera el plan<select id="plan-demo">${['Prueba', 'Básico', 'Profesional', 'Clínica plus'].map(x => `<option${x === p ? ' selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}`;
   activarPeriodos(el, p, p === 'Prueba' ? 'Profesional' : null, clinica);
@@ -769,6 +820,7 @@ async function vistaAgenda(el, r) {
     <p class="sutil" style="margin:4px 0 12px">${esc(titulo)}${modo !== 'dia' ? ` · ${total} cita${total === 1 ? '' : 's'}${quien ? ' de ' + esc(quien) : ''}` : ''}</p>
     ${cuerpo}
     ${esAdmin ? '<div class="fila agenda-pie"><button class="btn chico sec" id="cerrar-agenda">Cerrar agenda (feriado, vacaciones…)</button></div>' : ''}`;
+  if (!MOSTRAR_PLANES) opiniones.aviso(el);
   el.querySelector('#fecha').onchange = e => e.target.value && (location.hash = irA(deISO(e.target.value)));
   if (incluye(plan(), 'clientes')) clientes.pendientes().then(n => { if (n) el.querySelector('#aviso-sol').innerHTML = `<a class="aviso-sol" href="#/clientes?t=solicitudes"><b>${n} hora${n > 1 ? 's' : ''} pedida${n > 1 ? 's' : ''} desde el portal</b> · toca para agendar</a>`; }).catch(() => {});
   el.querySelector('#nueva').onclick = () => dialogoCita({ inicio: `${fechaISO(dia)}T09:00`, veterinario: quien || yo.agenda_nombre || vets[0] });
@@ -968,12 +1020,12 @@ function dialogoPlan(modulo, nombre) {
 }
 // Límite de la prueba gratis: muestra los planes en vez del formulario.
 function dialogoLimite(que) {
-  dialogo(`<h2>Llegaste al límite de tu plan</h2><p>${esc(textoLimite(que, plan()))}</p>
-    <div class="acciones"><button type="button" class="btn sec" data-cerrar>Ahora no</button><a class="btn" href="#/planes" data-cerrar>Ver planes</a></div>`);
+  dialogo(`<h2>Llegaste al límite de tu ${MOSTRAR_PLANES ? 'plan' : 'prueba'}</h2><p>${esc(textoLimite(que, plan(), pruebaCompleta()))}</p>
+    <div class="acciones"><button type="button" class="btn sec" data-cerrar>${MOSTRAR_PLANES ? 'Ahora no' : 'Cerrar'}</button><a class="btn" href="#/${MOSTRAR_PLANES ? 'planes" data-cerrar>Ver planes' : 'opinion" data-cerrar>Dar mi opinión'}</a></div>`);
 }
 function dialogoPaciente(p = {}, tutorFijo, revisado = false) {
   const nuevo = !p.id;
-  const tope = limite(plan(), 'pacientes');
+  const tope = topePacientes();
   if (nuevo && !revisado && tope < Infinity) {
     db.filas('pacientes').then(ps => ps.length >= tope ? dialogoLimite('pacientes') : dialogoPaciente(p, tutorFijo, true)).catch(() => dialogoPaciente(p, tutorFijo, true));
     return;
@@ -1345,13 +1397,13 @@ async function vistaEquipo(el) {
   el.querySelector('#ver-tutor')?.addEventListener('click', portalDemo);
   el.querySelector('#reiniciar')?.addEventListener('click', () => { db.reiniciar(); avisar('Datos de ejemplo restaurados'); location.reload(); });
   el.querySelectorAll('[data-inv]').forEach(b => b.onclick = async () => { await intentar(() => db.borrar('invitaciones', b.dataset.inv), 'Invitación quitada'); mostrar(); });
-  el.querySelector('#invitar')?.addEventListener('click', () => equipo.filter(p => p.activo).length + invitaciones.length >= limite(plan(), 'usuarios') ? dialogoLimite('usuarios') : dialogo(`<h2>Invitar al equipo</h2><form class="grid" id="f-inv">
+  el.querySelector('#invitar')?.addEventListener('click', () => !cabeUsuario('recepcion', invitaciones) ? dialogoLimite('usuarios') : dialogo(`<h2>Invitar al equipo</h2><form class="grid" id="f-inv">
       <label>Correo<input name="correo" type="email" required></label>
       <label>Rol<select name="rol">${Object.entries(ROLES).map(([k, t]) => `<option value="${k}"${k === 'veterinario' ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <p class="ancho sutil">La persona entra a <b>${esc(location.href.split('#')[0])}</b>, toca "Crear una cuenta" con este correo y quedará en tu clínica.</p>
       <div class="acciones"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn">Invitar</button></div></form>`, d => {
     const f = d.querySelector('#f-inv');
-    f.onsubmit = async e => { e.preventDefault(); const v = datosForm(f); await intentar(() => db.invitar(v.correo, v.rol), 'Invitación creada'); d.close(); mostrar(); };
+    f.onsubmit = async e => { e.preventDefault(); const v = datosForm(f); if (!cabeUsuario(v.rol, invitaciones)) return avisar(textoLimite('usuarios', plan(), pruebaCompleta()), true); await intentar(() => db.invitar(v.correo, v.rol), 'Invitación creada'); d.close(); mostrar(); };
   }));
   el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => dialogoPerfil(equipo.find(x => x.id === b.dataset.p)));
 }
@@ -1401,7 +1453,11 @@ function dialogoPerfil(p) {
           fila.horario = h;
         }
       } catch (err) { return avisar(err.message, true); }
-      if (admin && !propio) { fila.rol = v.rol; fila.activo = v.activo; }
+      if (admin && !propio) {
+        fila.rol = v.rol; fila.activo = v.activo;
+        const ocupaba = p.activo && p.rol !== 'recepcion';
+        if (pruebaCompleta() && v.activo && !ocupaba && !cabeUsuario(v.rol, await db.invitaciones(), p.id)) return avisar(textoLimite('usuarios', plan(), true), true);
+      }
       if (pad) fila.firma = rayado ? pad.toDataURL('image/png') : firma;
       await intentar(() => db.guardarPerfil(fila), 'Guardado');
       if (propio) yo = { ...yo, ...fila };
@@ -1430,7 +1486,7 @@ async function vistaClinica(el) {
   let logo = clinica.logo;
   const campo = (n, t, tipo = 'text') => `<label>${t}<input name="${n}" type="${tipo}" value="${esc(clinica[n])}"${admin ? '' : ' disabled'}></label>`;
   el.innerHTML = `<h1>Clínica</h1>
-    <a class="item plan-linea" href="#/planes"><span class="crece"><b>Plan ${esc(plan())}</b><span class="sutil">${plan() === 'Prueba' ? 'Prueba gratis · ver qué incluye cada plan' : clinica.plan_hasta && !db.demo ? 'Vigente hasta ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : 'Ver qué incluye cada plan'}</span></span><span class="chip">Ver planes</span></a>
+    ${MOSTRAR_PLANES ? `<a class="item plan-linea" href="#/planes"><span class="crece"><b>Plan ${esc(plan())}</b><span class="sutil">${plan() === 'Prueba' ? 'Prueba gratis · ver qué incluye cada plan' : clinica.plan_hasta && !db.demo ? 'Vigente hasta ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : 'Ver qué incluye cada plan'}</span></span><span class="chip">Ver planes</span></a>` : `<a class="item plan-linea" href="#/opinion"><span class="crece"><b>Prueba sin compromiso</b><span class="sutil">${pruebaCompleta() ? `Todas las funciones${db.demo ? '' : ' hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL')} · máximo 20 pacientes y 2 veterinarios` : plan() === 'Prueba' ? (vencido(clinica) ? 'Tu prueba terminó. Tus datos se mantienen.' : 'Falta activar tu prueba completa') : clinica.plan_hasta && !db.demo ? 'Funciones activas hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : 'Todas las funciones activas'}</span></span><span class="chip">Dar mi opinión</span></a>`}
     <div class="solo-movil fila" style="margin-bottom:12px">${document.getElementById('ir-vendedor') ? '<button class="btn chico sec" data-pulsar="ir-vendedor">Panel del vendedor</button>' : ''}<button class="btn chico sec" data-pulsar="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>
     <form class="grid tarjeta" id="f-cli">
       <div class="ancho fila"><span id="logo-caja">${logoClinica(logo, 'grande')}</span>
@@ -1441,6 +1497,9 @@ async function vistaClinica(el) {
       <label>Duración de cada cita (min)<input name="minutos_cita" type="number" min="5" max="240" step="5" value="${clinica.minutos_cita}"${admin ? '' : ' disabled'}></label>
       ${admin ? '<div class="acciones"><button class="btn">Guardar</button></div>' : '<p class="ancho sutil">Solo el administrador puede cambiar estos datos.</p>'}
     </form>`;
+  el.insertAdjacentHTML('beforeend', `<div class="tarjeta"><h2 style="margin-top:0">Datos y privacidad</h2>
+    <p class="sutil">Registra datos de tutores solo con su autorización. Este equipo guarda una copia para trabajar sin internet: usa clave y cierra la sesión si es compartido.</p>
+    <div class="fila"><a class="btn chico sec" href="mailto:savetia.app@gmail.com?subject=${encodeURIComponent('Solicitud sobre mis datos: ' + clinica.nombre)}&body=${encodeURIComponent('Hola. Necesito (deja solo una):\n- una copia de los datos\n- corregir datos\n- eliminar los datos\n\nClínica: ' + clinica.nombre + '\nMi correo de la cuenta: ' + (yo.correo || ''))}">Pedir copia o eliminación</a>${ENLACE_AVISOS}</div></div>`);
   el.querySelectorAll('[data-pulsar]').forEach(b => b.onclick = () => document.getElementById(b.dataset.pulsar)?.click());
   el.querySelector('#subir-logo')?.addEventListener('change', async e => {
     const a = e.target.files[0]; if (!a) return;
@@ -1488,7 +1547,7 @@ function dialogoDocumento(tipo, paciente, { consulta_id = null, peso = null, not
         <label class="ancho">Laboratorio o destino<input name="destino" placeholder="Opcional"></label>`}
       <label class="ancho">${receta ? 'Indicaciones generales' : 'Antecedentes / sospecha diagnóstica'}<textarea name="notas">${esc(notas)}</textarea></label>
       <label>Peso del paciente (kg)<input type="number" name="peso" step="0.01" min="0" value="${esc(peso)}"></label>
-      <p class="ancho sutil">Al firmar, el documento queda con folio, tu firma y un código de verificación, y ya no se puede editar (solo anular).</p>
+      <p class="ancho sutil">Al firmar, el documento queda con folio, tu firma y un código de verificación, y ya no se puede editar (solo anular). La firma es electrónica simple.${tipo === 'receta' ? ' No sirve para medicamentos controlados ni para recetas que exijan un sistema oficial.' : ''}</p>
       <div class="acciones"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn" id="firmar">Firmar y generar PDF</button></div>
     </form>`, d => {
     const f = d.querySelector('#f-doc');
@@ -1675,7 +1734,7 @@ async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos 
         : `<div class="hito doc tarjeta fila"><span class="crece"><b>${esc(fechaCorta(h.d.fecha))} · ${h.d.tipo === 'receta' ? 'Receta' : 'Orden de exámenes'} N° ${esc(h.d.folio)}</b>
             ${h.d.anulado ? ' <span class="chip cancelada">Anulada</span>' : ''}<br><span class="sutil">${esc(resumenDoc(h.d))}</span></span>
             <button class="btn chico sec" data-doc="${i}">Descargar PDF</button></div>`).join('')}</div>` : '<p class="vacio">Aún no hay registros.</p>'}
-      <p class="sutil" style="text-align:center;margin-top:24px"><a href="#" id="p-instalar">Instalar la app en este equipo</a></p>
+      <p class="sutil" style="text-align:center;margin-top:24px"><a href="#" id="p-instalar">Instalar la app en este equipo</a> · ${ENLACE_AVISOS}</p>
     </div>`;
     document.getElementById('p-instalar').onclick = e => { e.preventDefault(); dialogoInstalar(); };
     document.getElementById('salir').onclick = salir;
@@ -1711,7 +1770,7 @@ async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos 
   };
   pintar();
   if (datos.length) montarBianca({
-    datos: () => ({ m: datos[actual], total: datos.length }), preguntarIA,
+    datos: () => ({ m: datos[actual], total: datos.length }), preguntarIA, cuenta: yo?.id,
     irA: lugar => {
       const e = document.getElementById('b-' + lugar) || document.getElementById('b-historial'); if (!e) return;
       if (e.tagName === 'DETAILS') e.open = true;

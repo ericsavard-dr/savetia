@@ -1,7 +1,9 @@
 // Panel del vendedor de la app: clínicas clientes y cómo usan el servicio.
 // Solo recibe cuentas y fechas (función metricas_plataforma); nunca fichas ni datos de tutores.
 import { htmlInstrucciones } from './instrucciones.js';
-import { ORDEN as PLANES, PERIODOS, precioMes, totalPeriodo } from './planes.js';
+import { MOSTRAR_PLANES } from './config.js';
+import { htmlOpiniones, descargarOpiniones } from './opiniones.js';
+import { ORDEN as PLANES, PRUEBA_COMPLETA, enPruebaCompleta, PERIODOS, precioMes, totalPeriodo } from './planes.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = n => Number(n || 0).toLocaleString('es-CL');
 const fecha = iso => iso ? new Date(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -30,16 +32,25 @@ export async function abrirPanelVendedor($app, opciones) {
   let m;
   try { m = await opciones.cargar(); } catch (e) { $app.innerHTML = `<p class="vacio">No se pudo cargar: ${esc(e.message)}</p>`; return; }
   let orden = 'actividad', filtro = '';
+  // Opiniones de quienes prueban la app. Si falta crear la tabla en la base, el resto del panel funciona igual.
+  let opiniones = null;
+  const cargarOpiniones = async () => { opiniones = opciones.opiniones ? await opciones.opiniones().catch(() => null) : null;
+    pruebas = opciones.pruebas ? await opciones.pruebas().catch(() => null) : null; };
+  let pruebas = null;   // [{ clinica_id, hasta }], o null si falta aplicar supabase/prueba.sql
+  const enPrueba = c => enPruebaCompleta(c, pruebas?.find(x => x.clinica_id === c.id)?.hasta);
+  const nombrePlan = c => enPrueba(c) ? PRUEBA_COMPLETA.nombre : c.plan || 'Prueba';
+  const panelOpiniones = () => opiniones ? htmlOpiniones(opiniones, esc) : '<h2>Opiniones de la prueba</h2><p class="sutil">No se pudieron cargar. Revisa tu conexión y que supabase/prueba.sql esté aplicado.</p>';
+  await cargarOpiniones();
 
   const pintar = () => {
     const cl = m.clinicas;
     const suma = k => cl.reduce((s, c) => s + Number(c[k] || 0), 0);
-    const pagando = cl.filter(c => c.plan && c.plan !== 'Prueba');
+    const pagando = cl.filter(c => c.plan && c.plan !== 'Prueba' && !enPrueba(c));
     const ingreso = pagando.reduce((s, c) => s + precioMes(c.plan, 1), 0);
     const activas = cl.filter(c => salud(c)[0] === 'activa').length;
     const porVencer = cl.filter(c => c.plan_hasta && (new Date(c.plan_hasta) - Date.now()) / 864e5 <= 15);
     const totalMes = MESES().map((_, i) => cl.reduce((s, c) => s + Number(c.consultas_mes?.[i] || 0), 0));
-    let lista = cl.filter(c => !filtro || (c.nombre + ' ' + (c.ciudad || '') + ' ' + c.plan).toLowerCase().includes(filtro.toLowerCase()));
+    let lista = cl.filter(c => !filtro || (c.nombre + ' ' + (c.ciudad || '') + ' ' + nombrePlan(c)).toLowerCase().includes(filtro.toLowerCase()));
     lista = [...lista].sort(orden === 'nombre' ? (a, b) => a.nombre.localeCompare(b.nombre)
       : orden === 'uso' ? (a, b) => (b.consultas_30 + b.citas_30) - (a.consultas_30 + a.citas_30)
       : orden === 'nuevas' ? (a, b) => String(b.creado).localeCompare(String(a.creado))
@@ -65,9 +76,9 @@ export async function abrirPanelVendedor($app, opciones) {
           <div class="v-barras">${totalMes.map((v, i) => `<div><span class="v-valor">${num(v)}</span><i style="height:${Math.max(4, Math.round(v / Math.max(1, ...totalMes) * 100))}%"></i><span>${MESES()[i]}</span></div>`).join('')}</div></div>
         <div class="tarjeta v-alertas"><h2>Para hacer</h2>
           ${[...cl.filter(c => salud(c)[0] === 'inactiva').map(c => `<p><span class="chip cancelada">Sin uso</span> <b>${esc(c.nombre)}</b> no registra actividad hace ${dias(c.ultima_actividad) === Infinity ? 'mucho' : dias(c.ultima_actividad) + ' días'}. Llámalos para ayudarlos a partir.</p>`),
-             ...porVencer.map(c => `<p><span class="chip web">Plan</span> <b>${esc(c.nombre)}</b>: su plan ${esc(c.plan)} ${new Date(c.plan_hasta) < Date.now() ? 'venció' : 'vence'} el ${fecha(c.plan_hasta)}.</p>`),
+             ...porVencer.map(c => `<p><span class="chip web">Plan</span> <b>${esc(c.nombre)}</b>: ${enPrueba(c) ? 'su prueba completa' : 'su plan ' + esc(c.plan)} ${new Date(c.plan_hasta) < Date.now() ? 'venció' : 'vence'} el ${fecha(c.plan_hasta)}.</p>`),
              ...cl.filter(c => !c.logo && salud(c)[0] !== 'inactiva').map(c => `<p><span class="chip">Logo</span> <b>${esc(c.nombre)}</b> aún no sube su logo: su administrador lo hace en Clínica.</p>`),
-             ...cl.filter(c => c.plan === 'Prueba' && salud(c)[0] === 'activa').map(c => `<p><span class="chip confirmada">Oportunidad</span> <b>${esc(c.nombre)}</b> usa la app en prueba: ofrécele un plan.</p>`)]
+             ...cl.filter(c => (c.plan === 'Prueba' || enPrueba(c)) && salud(c)[0] === 'activa').map(c => `<p><span class="chip confirmada">Oportunidad</span> <b>${esc(c.nombre)}</b> usa la app en prueba: ${MOSTRAR_PLANES ? 'ofrécele un plan' : 'pídele su opinión'}.</p>`)]
             .slice(0, 7).join('') || '<p class="sutil">Todo en orden.</p>'}</div>
       </section>
       <div class="cabecera" style="margin-top:18px"><h2 style="margin:0">Clínicas (${lista.length})</h2>
@@ -76,7 +87,7 @@ export async function abrirPanelVendedor($app, opciones) {
       <div class="v-tabla"><table class="stack"><thead><tr><th>Clínica</th><th>Plan</th><th>Uso</th><th>Equipo</th><th>Pacientes</th><th>Consultas 30 d</th><th>Citas 30 d</th><th>Documentos 30 d</th><th>Portal</th><th>Últimos 6 meses</th><th>Última actividad</th></tr></thead>
         <tbody>${lista.map(c => { const [k, t] = salud(c); return `<tr>
           <td data-l="Clínica"><div class="v-clinica">${logoDe(c)}<span><b>${esc(c.nombre)}</b><br><span class="sutil">${esc(c.ciudad || '')}${c.ciudad ? ' · ' : ''}desde ${fecha(c.creado)}${c.telefono || c.correo ? '<br>' + esc([c.telefono, c.correo].filter(Boolean).join(' · ')) : ''}</span></span></div></td>
-          <td data-l="Plan"><button class="btn chico sec" data-plan="${esc(c.id)}">${esc(c.plan || 'Prueba')}</button>${c.plan_hasta ? `<br><span class="sutil">hasta ${fecha(c.plan_hasta)}</span>` : ''}</td>
+          <td data-l="Plan"><button class="btn chico sec" data-plan="${esc(c.id)}">${esc(nombrePlan(c))}</button>${c.plan_hasta ? `<br><span class="sutil">hasta ${fecha(c.plan_hasta)}</span>` : ''}</td>
           <td data-l="Uso"><span class="salud ${k}">${t}</span></td>
           <td data-l="Equipo">${num(c.usuarios)} <span class="sutil">(${num(c.veterinarios)} vet.)</span></td>
           <td data-l="Pacientes">${num(c.pacientes)}</td><td data-l="Consultas 30 d">${num(c.consultas_30)}</td>
@@ -85,9 +96,11 @@ export async function abrirPanelVendedor($app, opciones) {
           <td data-l="Portal">${num(c.tutores_portal)} <span class="sutil">de ${num(c.tutores)}</span></td>
           <td data-l="Últimos 6 meses">${barras(c.consultas_mes || [])}</td>
           <td data-l="Última actividad">${fecha(c.ultima_actividad)}</td></tr>`; }).join('')}</tbody></table></div>
+      <section id="v-opiniones">${panelOpiniones()}</section>
       <p class="sutil" style="margin-top:14px">Este panel muestra solo cantidades y fechas. Las fichas, los tutores y los datos clínicos de cada clínica no son visibles para el vendedor.</p>
     </div>`;
     $app.querySelector('#salir').onclick = opciones.salir;
+    $app.querySelector('#op-csv')?.addEventListener('click', () => descargarOpiniones(opiniones));
     $app.querySelector('#v-ayuda').onclick = () => {
       const d = document.createElement('dialog');
       d.innerHTML = `<div class="contenido"><h2>Instrucciones del panel</h2>${htmlInstrucciones('vendedor')}<div class="acciones"><button class="btn" data-cerrar>Entendido</button></div></div>`;
@@ -105,7 +118,7 @@ export async function abrirPanelVendedor($app, opciones) {
   // Vuelve a pedir los datos: logos, nombres y contactos son los que cada clínica tiene guardados ahora.
   async function recargar() {
     const b = $app.querySelector('#v-actualizar'); if (b) { b.disabled = true; b.textContent = 'Actualizando…'; }
-    try { m = await opciones.cargar(); } catch (e) { /* se mantiene lo último cargado */ }
+    try { m = await opciones.cargar(); await cargarOpiniones(); } catch (e) { /* se mantiene lo último cargado */ }
     pintar();
   }
   const alVolver = () => { if (document.visibilityState === 'visible' && $app.querySelector('.vendedor')) recargar(); };
@@ -116,7 +129,7 @@ export async function abrirPanelVendedor($app, opciones) {
   function dialogoPlan(c) {
     const d = document.createElement('dialog');
     d.innerHTML = `<div class="contenido"><h2>Plan de ${esc(c.nombre)}</h2><form class="grid" id="f-plan">
-      <label>Plan<select name="plan">${PLANES.map(p => `<option${p === c.plan ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
+      <label>Plan<select name="plan">${['Prueba', ...(pruebas ? [PRUEBA_COMPLETA.nombre] : []), ...PLANES.slice(1)].map(p => `<option${p === nombrePlan(c) ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
       <label>Período pagado<select name="meses"><option value="">Sin cambiar la fecha</option>${PERIODOS.map(x => `<option value="${x.meses}">${x.nombre}</option>`).join('')}</select></label>
       <label>Vigente hasta<input type="date" name="hasta" value="${esc(c.plan_hasta || '')}"></label>
       <p class="sutil ancho" id="v-precio">Vacío = sin fecha de término.</p>
@@ -124,13 +137,27 @@ export async function abrirPanelVendedor($app, opciones) {
     document.body.append(d); d.addEventListener('close', () => d.remove());
     d.querySelector('[data-cerrar]').onclick = () => d.close();
     const fp = d.querySelector('form');
-    const precio = () => { const pl = fp.plan.value, m = Number(fp.meses.value);
+    const precio = () => { const pl = fp.plan.value, m = Number(fp.meses.value), completa = pl === PRUEBA_COMPLETA.nombre;
+      fp.meses.closest('label').hidden = completa; fp.hasta.required = completa;
+      if (completa) { d.querySelector('#v-precio').textContent = `Todas las funciones, hasta ${PRUEBA_COMPLETA.veterinarios} veterinarios y ${PRUEBA_COMPLETA.pacientes} pacientes. Sin cobro. Al terminar vuelve a la prueba básica y los datos se mantienen.`; return; }
       d.querySelector('#v-precio').textContent = pl === 'Prueba' ? 'La prueba gratis no tiene costo.' : m ? `${pl} ${PERIODOS.find(x => x.meses === m).nombre.toLowerCase()}: $${num(precioMes(pl, m))} + IVA al mes · total $${num(totalPeriodo(pl, m))} + IVA.` : `${pl}: desde $${num(precioMes(pl, 12))} + IVA al mes (anual) hasta $${num(precioMes(pl, 1))} (mensual).`; };
     fp.meses.onchange = () => { const m = Number(fp.meses.value); if (m) { const base = fp.hasta.value && new Date(fp.hasta.value + 'T12:00') > new Date() ? new Date(fp.hasta.value + 'T12:00') : new Date(); base.setMonth(base.getMonth() + m); fp.hasta.value = base.toISOString().slice(0, 10); } precio(); };
-    fp.plan.onchange = precio; precio();
+    fp.plan.onchange = () => {
+      if (fp.plan.value === PRUEBA_COMPLETA.nombre && !enPrueba(c)) { const x = new Date(); x.setDate(x.getDate() + PRUEBA_COMPLETA.dias); fp.hasta.value = x.toLocaleDateString('sv-SE'); }
+      precio();
+    };
+    precio();
     d.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target);
-      try { await opciones.cambiarPlan(c.id, f.get('plan'), f.get('hasta') || null); c.plan = f.get('plan'); c.plan_hasta = f.get('hasta') || null; d.close(); pintar(); }
+      const completa = f.get('plan') === PRUEBA_COMPLETA.nombre, nuevo = completa ? 'Clínica plus' : f.get('plan');
+      try {
+        // La marca va primero: sola no cambia nada, y así nunca queda Clínica plus sin los topes de la prueba.
+        if (completa || pruebas?.some(x => x.clinica_id === c.id)) {
+          const hasta = completa ? f.get('hasta') : null;
+          await opciones.activarPrueba(c.id, hasta);
+          pruebas = [...pruebas.filter(x => x.clinica_id !== c.id), ...(hasta ? [{ clinica_id: c.id, hasta }] : [])];
+        }
+        await opciones.cambiarPlan(c.id, nuevo, f.get('hasta') || null); c.plan = nuevo; c.plan_hasta = f.get('hasta') || null; d.close(); pintar(); }
       catch (err) { alert('No se pudo guardar: ' + (err.message || err)); }
     };
     d.showModal();

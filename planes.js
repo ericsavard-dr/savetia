@@ -1,6 +1,6 @@
 // Planes de SaVetia: qué incluye cada uno. La prueba gratis es incompleta y muestra qué se gana al pasar a un plan pagado.
 // El plan de cada clínica lo cambia el vendedor en su panel (columna clinicas.plan y clinicas.plan_hasta).
-import { VENTAS_WHATSAPP, VENTAS_CORREO } from './config.js';
+import { VENTAS_WHATSAPP, VENTAS_CORREO, MOSTRAR_PLANES } from './config.js';
 
 export const ORDEN = ['Prueba', 'Básico', 'Profesional', 'Clínica plus'];
 export const PRECIO = { 'Prueba': 0, 'Básico': 14990, 'Profesional': 24990, 'Clínica plus': 39990 }; // CLP netos al mes, pago mensual
@@ -34,6 +34,11 @@ export const LIMITES = {
   'Profesional': { pacientes: Infinity, usuarios: 6 },
   'Clínica plus': { pacientes: Infinity, usuarios: Infinity }
 };
+// Prueba completa: todas las funciones por un tiempo, con estos topes. La activa el vendedor en su panel.
+// En la base la clínica queda en Clínica plus con la misma fecha de término que en la tabla pruebas (supabase/prueba.sql).
+// Recepción no cuenta en el tope de veterinarios.
+export const PRUEBA_COMPLETA = { nombre: 'Prueba completa', dias: 30, pacientes: 20, veterinarios: 2 };
+export const enPruebaCompleta = (clinica, hasta) => !!hasta && clinica?.plan === 'Clínica plus' && clinica.plan_hasta === hasta && !vencido(clinica);
 export const RESUMEN = {
   'Prueba': ['Agenda, fichas y recordatorios', 'Hasta 15 pacientes', '1 usuario'],
   'Básico': ['Todo lo de la prueba, sin límite de pacientes', 'Caja, control de boletas e inventario', 'Panel con números de la clínica', 'Hasta 2 usuarios'],
@@ -98,6 +103,11 @@ export function activarPeriodos(raiz, actual, necesario, clinica) {
 // Pantalla de un módulo que no está en el plan.
 export function pantallaBloqueada(modulo, actual, clinica, nombre = NOMBRE_MODULO[modulo], pagar = false) {
   const necesario = MODULO[modulo];
+  if (!MOSTRAR_PLANES) return `<div class="cabecera"><h1>${nombre || 'Módulo'}</h1></div>
+    <div class="tarjeta plan-aviso"><p><b>🔒 ${nombre || 'Esto'} ${vencido(clinica) ? `no ${/s$| y /.test(nombre || '') ? 'están disponibles' : 'está disponible'}: tu prueba terminó` : `se ${/s$| y /.test(nombre || '') ? 'abren' : 'abre'} al activar tu prueba completa`}.</b></p>
+    <p class="sutil">${vencido(clinica) ? 'Tus datos se mantienen. Cuéntanos cómo te fue y escríbenos si quieres seguir.' : `Es sin compromiso, con todas las funciones por ${PRUEBA_COMPLETA.dias} días. Escríbenos para activarla.`}</p>
+    <div class="fila"><a class="btn" href="mailto:${escapar(VENTAS_CORREO)}?subject=${encodeURIComponent((vencido(clinica) ? 'Seguir usando SaVetia: ' : 'Activar mi prueba: ') + (clinica?.nombre || ''))}">${vencido(clinica) ? 'Escribir a SaVetia' : 'Pedir la activación'}</a>
+      <a class="btn sec" href="#/opinion" data-cerrar>Dar mi opinión</a></div></div>`;
   return `<div class="cabecera"><h1>${nombre || 'Módulo'}</h1></div>
     <div class="tarjeta plan-aviso"><p><b>🔒 ${nombre || 'Esto'} ${/s$| y /.test(nombre || '') ? 'vienen' : 'viene'} en el plan ${necesario}.</b></p>
     <p class="sutil">${vencido(clinica) ? `Tu plan ${escapar(clinica.plan)} venció; mientras tanto la clínica funciona como prueba gratis. ` : actual === 'Prueba' ? 'Estás usando la prueba gratis de SaVetia. ' : `Tu plan actual es ${actual}. `}Tus datos quedan guardados: al cambiar de plan se activa al tiro, sin reinstalar nada.</p></div>
@@ -105,8 +115,10 @@ export function pantallaBloqueada(modulo, actual, clinica, nombre = NOMBRE_MODUL
 }
 
 // Diálogo cuando se llega a un límite (pacientes o usuarios).
-export function textoLimite(que, plan) {
+export function textoLimite(que, plan, completa = false) {
+  if (completa) return que === 'pacientes' ? `La prueba completa permite hasta ${PRUEBA_COMPLETA.pacientes} pacientes. Las fichas que ya creaste se mantienen.` : `La prueba completa permite hasta ${PRUEBA_COMPLETA.veterinarios} veterinarios, contando administradores e invitaciones pendientes. Recepción no cuenta.`;
   const n = limite(plan, que);
+  if (!MOSTRAR_PLANES) return que === 'pacientes' ? `Esta prueba permite hasta ${n} pacientes. Las fichas que ya creaste se mantienen.` : `Esta prueba permite hasta ${n} usuario${n === 1 ? '' : 's'}.`;
   return que === 'pacientes'
     ? `La prueba gratis permite hasta ${n} pacientes. Para registrar más, pasa a un plan pagado: tus fichas se mantienen.`
     : `Tu plan ${plan} permite hasta ${n} usuario${n === 1 ? '' : 's'}. Para sumar más personas al equipo, cambia de plan.`;

@@ -1,7 +1,9 @@
 // Instrucciones de uso dentro de la app, por nivel de acceso.
+import { MOSTRAR_PLANES } from './config.js';
 // Cada tema es una sección plegable: título + pasos cortos. Texto simple, sin tecnicismos.
 
-const T = (titulo, ...lineas) => ({ titulo, lineas });
+const sinPlan = s => MOSTRAR_PLANES ? s : s.replace(/ \((plan [^)]*|Clínica plus)\)/g, '');
+const T = (titulo, ...lineas) => ({ titulo: sinPlan(titulo), lineas: lineas.map(sinPlan) });
 
 export const NIVELES = {
   admin: { nombre: 'Administrador', intro: 'Estás a cargo de la clínica: ves todo, configuras todo y eres el único que ve el Panel, la Auditoría y los costos.' },
@@ -95,9 +97,12 @@ const ADMIN = [
     '<b>Clientes → Solicitudes</b>: horas pedidas desde el portal, para agendar.',
     '<b>Campañas</b>: elige un grupo de tutores y mándales un mensaje por WhatsApp.',
     '<b>Fidelización</b>: porcentaje de puntos por compra y canje en la cuenta.'),
-  T('Tu plan',
+  MOSTRAR_PLANES ? T('Tu plan',
     'En <b>Clínica</b>, arriba, ves tu plan y su vigencia. <b>Ver planes</b> muestra qué incluye cada uno.',
     'Lo que tiene 🔒 viene en un plan mayor. Al cambiar de plan se activa al tiro y no se pierde nada.')
+  : T('Tu prueba',
+    'Pruebas SaVetia sin compromiso y por tiempo limitado: todas las funciones, hasta 20 pacientes y 2 veterinarios. Lo que tiene 🔒 se abre al activar tu prueba.',
+    '<b>Dar mi opinión</b>, en el menú, abre un cuestionario de 10 preguntas. Puedes corregir tus respuestas después.')
 ];
 
 const TUTOR = [
@@ -127,7 +132,8 @@ const VENDEDOR = [
   T('Activar o renovar un plan',
     'La clínica te escribe desde <b>Quiero el plan</b> con el plan, el período y el total.',
     'Confirma el pago. Toca el plan de la clínica, elige plan y período pagado: la fecha se calcula sola.',
-    '<b>Guardar</b>: se activa al instante. Para regalar una prueba completa: Profesional, Mensual.'),
+    '<b>Opiniones de la prueba</b>, al final del panel: qué respondió cada persona. Puedes descargarlas en una planilla.',
+    '<b>Guardar</b>: se activa al instante. <b>Prueba completa</b>: todas las funciones por 30 días, hasta 2 veterinarios y 20 pacientes, sin cobro.'),
   T('Seguridad',
     'Usa esta cuenta solo para el panel y no compartas su contraseña.')
 ];
