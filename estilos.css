@@ -480,3 +480,5 @@ nav.menu a{scroll-margin:40px 0 100px}
 .pregunta legend~*{clear:both}
 .pregunta .opciones{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:8px}
 .pregunta .check{min-height:36px}
+/* Sin esto el navegador baja la página al insertar el aviso de la agenda y lo deja escondido. */
+main{overflow-anchor:none}
