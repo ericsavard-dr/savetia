@@ -18,6 +18,8 @@ export function crearAdmin(h) {
   const { esc, dialogo, avisar, intentar, datosForm, fechaISO, fechaCorta, fechaHora, opciones } = h;
   const db = () => h.db, yo = () => h.yo, clinica = () => h.clinica || {}, equipo = () => h.equipo || [];
   const esAdmin = () => yo()?.rol === 'admin';
+  // Los costos solo los ve el administrador. Los demás piden y reciben mercadería por cantidad.
+  const soloAdmin = html => esAdmin() ? html : '';
   const filas = t => db().filas(t).catch(() => []);
 
   // ---------------- Compras y proveedores ----------------
@@ -30,8 +32,8 @@ export function crearAdmin(h) {
     const delMes = compras.filter(c => c.estado === 'recibida' && String(c.recibida_en || c.fecha).slice(0, 7) === mes);
     const porRecibir = compras.filter(c => c.estado === 'enviada');
     el.innerHTML = `<div class="cabecera"><h1>Compras</h1><div class="fila"><button class="btn sec" id="nprov">+ Proveedor</button><button class="btn" id="ncomp">+ Orden de compra</button></div></div>
-      <div class="v-kpis"><div class="v-kpi"><span>Compras del mes</span><b>${pesos(delMes.reduce((s, c) => s + Number(c.total || 0), 0))}</b><small>${delMes.length} recibida(s)</small></div>
-        <div class="v-kpi"><span>Órdenes por recibir</span><b>${porRecibir.length}</b><small>${pesos(porRecibir.reduce((s, c) => s + Number(c.total || 0), 0))}</small></div>
+      <div class="v-kpis"><div class="v-kpi"><span>Compras del mes</span><b>${esAdmin() ? pesos(delMes.reduce((s, c) => s + Number(c.total || 0), 0)) : delMes.length}</b><small>${esAdmin() ? delMes.length + ' ' : ''}recibida(s)</small></div>
+        <div class="v-kpi"><span>Órdenes por recibir</span><b>${porRecibir.length}</b><small>${esAdmin() ? pesos(porRecibir.reduce((s, c) => s + Number(c.total || 0), 0)) : 'enviadas al proveedor'}</small></div>
         <div class="v-kpi"><span>Productos bajo el mínimo</span><b>${bajo.length}</b><small>${bajo.length ? 'hay que reponer' : 'todo en orden'}</small></div>
         <div class="v-kpi"><span>Proveedores</span><b>${proveedores.filter(p => p.activo !== false).length}</b></div></div>
       <div class="pestanas">${[['ordenes', 'Órdenes de compra'], ['sugerido', `Qué comprar (${bajo.length})`], ['proveedores', 'Proveedores']]
@@ -45,13 +47,13 @@ export function crearAdmin(h) {
         const lista = compras.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 150);
         pest.innerHTML = `<div class="lista">${lista.map(c => `<button class="item" data-c="${c.id}" style="text-align:left;cursor:pointer"><span class="crece"><b>${esc(nombreProv(c.proveedor_id))}</b>
           <span class="sutil">${esc(fechaCorta(String(c.fecha).slice(0, 10)))} · ${(c.items || []).length} ítem(s)${c.factura ? ' · factura ' + esc(c.factura) : ''}</span></span>
-          <span style="text-align:right"><b>${pesos(c.total)}</b><br><span class="chip ${CHIP_COMPRA[c.estado]}">${ESTADOS_COMPRA[c.estado]}</span></span></button>`).join('') || '<p class="vacio">Aún no hay órdenes de compra.</p>'}</div>`;
+          <span style="text-align:right">${soloAdmin(`<b>${pesos(c.total)}</b><br>`)}<span class="chip ${CHIP_COMPRA[c.estado]}">${ESTADOS_COMPRA[c.estado]}</span></span></button>`).join('') || '<p class="vacio">Aún no hay órdenes de compra.</p>'}</div>`;
         pest.querySelectorAll('[data-c]').forEach(b => b.onclick = () => dialogoCompra(lista.find(c => c.id === b.dataset.c)));
       } else if (k === 'sugerido') {
         pest.innerHTML = `<p class="sutil">Productos con stock igual o menor al mínimo. La cantidad sugerida deja el stock en el doble del mínimo.</p>
-          <div class="v-tabla"><table><thead><tr><th><input type="checkbox" id="todos" checked></th><th>Producto</th><th>Stock</th><th>Mínimo</th><th>Sugerido</th><th>Costo</th></tr></thead><tbody>
+          <div class="v-tabla"><table><thead><tr><th><input type="checkbox" id="todos" checked></th><th>Producto</th><th>Stock</th><th>Mínimo</th><th>Sugerido</th>${soloAdmin('<th>Costo</th>')}</tr></thead><tbody>
           ${bajo.map(p => { const s = stock.get(p.id) || 0, sug = Math.max(1, Math.ceil(Number(p.stock_minimo || 0) * 2 - s)); return `<tr><td><input type="checkbox" data-s="${p.id}" data-q="${sug}" checked></td>
-            <td><b>${esc(p.nombre)}</b><br><span class="sutil">${esc(p.tipo)}</span></td><td data-l="Stock" class="${s <= 0 ? 'malo' : ''}">${s}</td><td data-l="Mínimo">${p.stock_minimo}</td><td data-l="Sugerido"><b>${sug}</b></td><td data-l="Costo">${pesos(p.costo)}</td></tr>`; }).join('')
+            <td><b>${esc(p.nombre)}</b><br><span class="sutil">${esc(p.tipo)}</span></td><td data-l="Stock" class="${s <= 0 ? 'malo' : ''}">${s}</td><td data-l="Mínimo">${p.stock_minimo}</td><td data-l="Sugerido"><b>${sug}</b></td>${soloAdmin(`<td data-l="Costo">${pesos(p.costo)}</td>`)}</tr>`; }).join('')
             || '<tr><td colspan="6" class="sutil">Ningún producto está bajo el mínimo.</td></tr>'}</tbody></table></div>
           ${bajo.length ? '<div class="acciones"><button class="btn" id="crear-sug">Crear orden de compra con los marcados</button></div>' : ''}`;
         pest.querySelector('#todos')?.addEventListener('change', e => pest.querySelectorAll('[data-s]').forEach(c => c.checked = e.target.checked));
@@ -116,17 +118,17 @@ export function crearAdmin(h) {
         <form class="grid" id="oc-cab"><label>Proveedor<select name="proveedor_id" ${editable() ? '' : 'disabled'}><option value="">Elegir…</option>${proveedores.filter(y => y.activo !== false || y.id === x.proveedor_id).map(y => `<option value="${y.id}"${y.id === x.proveedor_id ? ' selected' : ''}>${esc(y.nombre)}</option>`).join('')}</select></label>
           <label>N° de factura o guía<input name="factura" value="${esc(x.factura)}" ${x.estado === 'anulada' ? 'disabled' : ''}></label>
           <label class="ancho">Notas<input name="notas" value="${esc(x.notas)}" ${editable() ? '' : 'disabled'}></label></form>
-        <div class="v-tabla"><table><thead><tr><th>Producto</th><th>Cant.</th><th>Costo unit.</th><th>Lote</th><th>Vence</th><th>Total</th><th></th></tr></thead><tbody>
+        <div class="v-tabla"><table><thead><tr><th>Producto</th><th>Cant.</th>${soloAdmin('<th>Costo unit.</th>')}<th>Lote</th><th>Vence</th>${soloAdmin('<th>Total</th>')}<th></th></tr></thead><tbody>
           ${x.items.map((i, k) => `<tr><td><b>${esc(i.nombre)}</b></td>
             <td data-l="Cant."><input type="number" min="0.01" step="0.01" data-k="cantidad" data-i="${k}" value="${i.cantidad}" ${editable() ? '' : 'disabled'} style="width:80px"></td>
-            <td data-l="Costo"><input type="number" min="0" step="1" data-k="costo" data-i="${k}" value="${i.costo}" ${editable() ? '' : 'disabled'} style="width:100px"></td>
+            ${soloAdmin(`<td data-l="Costo"><input type="number" min="0" step="1" data-k="costo" data-i="${k}" value="${i.costo}" ${editable() ? '' : 'disabled'} style="width:100px"></td>`)}
             <td data-l="Lote"><input data-k="lote" data-i="${k}" value="${esc(i.lote)}" ${editable() ? '' : 'disabled'} style="width:90px"></td>
             <td data-l="Vence"><input type="date" data-k="vence" data-i="${k}" value="${esc(i.vence)}" ${editable() ? '' : 'disabled'}></td>
-            <td data-l="Total"><b>${pesos(Number(i.cantidad) * Number(i.costo))}</b></td>
+            ${soloAdmin(`<td data-l="Total"><b>${pesos(Number(i.cantidad) * Number(i.costo))}</b></td>`)}
             <td>${editable() ? `<button class="btn chico peligro" data-q="${k}">✕</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="sutil">Agrega productos abajo.</td></tr>'}
         </tbody></table></div>
         ${editable() ? '<div class="agregar-item"><input id="oc-busca" placeholder="Agregar producto…" autocomplete="off"><div id="oc-ops" class="lista"></div></div>' : ''}
-        <div class="totales"><div><span>Total neto</span><b>${pesos(totalCompra(x.items))}</b></div></div>
+        ${soloAdmin(`<div class="totales"><div><span>Total neto</span><b>${pesos(totalCompra(x.items))}</b></div></div>`)}
         <div class="acciones" style="margin-top:12px;flex-wrap:wrap">
           ${esAdmin() && !esNueva && x.estado !== 'anulada' && x.estado !== 'recibida' ? '<button type="button" class="btn peligro" id="oc-anular">Anular</button>' : ''}
           ${x.items.length ? '<button type="button" class="btn sec" id="oc-pdf">PDF</button>' : ''}
@@ -145,7 +147,7 @@ export function crearAdmin(h) {
         const ops = () => {
           const q = ib.value.trim().toLowerCase();
           const l = productos.filter(p => p.activo !== false && p.tipo !== 'Servicio' && (!q || p.nombre.toLowerCase().includes(q))).slice(0, 8);
-          caja.querySelector('#oc-ops').innerHTML = q || document.activeElement === ib ? l.map(p => `<button type="button" class="item" data-a="${p.id}" style="text-align:left;cursor:pointer"><span class="crece"><b>${esc(p.nombre)}</b><span class="sutil">${esc(p.tipo)}</span></span><span class="sutil">costo ${pesos(p.costo)}</span></button>`).join('') || '<p class="sutil">Sin resultados. Créalo en Inventario y precios.</p>' : '';
+          caja.querySelector('#oc-ops').innerHTML = q || document.activeElement === ib ? l.map(p => `<button type="button" class="item" data-a="${p.id}" style="text-align:left;cursor:pointer"><span class="crece"><b>${esc(p.nombre)}</b><span class="sutil">${esc(p.tipo)}</span></span>${soloAdmin(`<span class="sutil">costo ${pesos(p.costo)}</span>`)}</button>`).join('') || '<p class="sutil">Sin resultados. Créalo en Inventario y precios.</p>' : '';
           caja.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const p = productos.find(y => y.id === b.dataset.a); x.items.push({ id: nuevoId(), producto_id: p.id, nombre: p.nombre, cantidad: 1, costo: Number(p.costo || 0), lote: '', vence: '' }); pintar(); caja.querySelector('#oc-busca')?.focus(); });
         };
         ib.oninput = ops; ib.onfocus = ops;
@@ -158,14 +160,14 @@ export function crearAdmin(h) {
       caja.querySelector('#oc-pdf')?.addEventListener('click', () => pdfCompra(x, prov()).catch(e => avisar('No se pudo generar: ' + e.message, true)));
       caja.querySelector('#oc-recibir')?.addEventListener('click', async () => {
         if (!x.factura && !confirm('No anotaste el N° de factura o guía. ¿Recibir igual?')) return;
-        if (!confirm(`Se suman al inventario ${x.items.length} producto(s), con su lote y vencimiento, y se actualiza el costo de cada uno. ¿Confirmar recepción?`)) return;
+        if (!confirm(`Se suman al inventario ${x.items.length} producto(s), con su lote y vencimiento${soloAdmin(', y se actualiza el costo de cada uno')}. ¿Confirmar recepción?`)) return;
         const ahora = new Date().toISOString();
         await intentar(async () => {
           for (const i of x.items) {
             await db().guardarFila('movimientos', { producto_id: i.producto_id, fecha: ahora, cantidad: Number(i.cantidad), tipo: 'Compra', lote: i.lote || null, vence: i.vence || null,
               costo_unit: Number(i.costo) || null, nota: `Orden de compra${x.factura ? ' · factura ' + x.factura : ''}${prov() ? ' · ' + prov().nombre : ''}` });
             const p = productos.find(y => y.id === i.producto_id);
-            if (p && Number(i.costo) && Number(i.costo) !== Number(p.costo)) await db().guardarFila('productos', { id: p.id, costo: Number(i.costo) });
+            if (esAdmin() && p && Number(i.costo) && Number(i.costo) !== Number(p.costo)) await db().guardarFila('productos', { id: p.id, costo: Number(i.costo) });
           }
         });
         x.estado = 'recibida'; x.recibida_en = ahora; await guardar('Mercadería recibida e ingresada al inventario');
@@ -187,11 +189,13 @@ export function crearAdmin(h) {
     y += 32;
     pdf.setFontSize(10).setTextColor(30, 30, 30).text(`Proveedor: ${prov?.nombre || '—'}${prov?.rut ? ' (' + prov.rut + ')' : ''}`, M, y); y += 8;
     pdf.setFillColor(238, 248, 251).rect(M, y, W - 2 * M, 8, 'F');
-    pdf.setFont('helvetica', 'bold').setTextColor(...azul).text('Producto', M + 2, y + 5.5); pdf.text('Cant.', 140, y + 5.5, { align: 'right' }); pdf.text('Costo', 168, y + 5.5, { align: 'right' }); pdf.text('Total', W - M - 2, y + 5.5, { align: 'right' });
+    pdf.setFont('helvetica', 'bold').setTextColor(...azul).text('Producto', M + 2, y + 5.5); pdf.text('Cant.', 140, y + 5.5, { align: 'right' }); if (esAdmin()) { pdf.text('Costo', 168, y + 5.5, { align: 'right' }); pdf.text('Total', W - M - 2, y + 5.5, { align: 'right' }); }
     y += 12; pdf.setFont('helvetica', 'normal').setTextColor(30, 30, 30);
-    for (const i of x.items) { pdf.text(pdf.splitTextToSize(i.nombre, 105), M + 2, y); pdf.text(String(i.cantidad), 140, y, { align: 'right' }); pdf.text(pesos(i.costo), 168, y, { align: 'right' }); pdf.text(pesos(i.cantidad * i.costo), W - M - 2, y, { align: 'right' }); y += 7; if (y > 245) { pdf.addPage(); y = M; } }
-    y += 3; pdf.setDrawColor(220).line(120, y, W - M, y); y += 7;
-    pdf.setFont('helvetica', 'bold').text('Total neto', 168, y, { align: 'right' }); pdf.text(pesos(totalCompra(x.items)), W - M - 2, y, { align: 'right' });
+    for (const i of x.items) { pdf.text(pdf.splitTextToSize(i.nombre, 105), M + 2, y); pdf.text(String(i.cantidad), 140, y, { align: 'right' }); if (esAdmin()) { pdf.text(pesos(i.costo), 168, y, { align: 'right' }); pdf.text(pesos(i.cantidad * i.costo), W - M - 2, y, { align: 'right' }); } y += 7; if (y > 245) { pdf.addPage(); y = M; } }
+    if (esAdmin()) {
+      y += 3; pdf.setDrawColor(220).line(120, y, W - M, y); y += 7;
+      pdf.setFont('helvetica', 'bold').text('Total neto', 168, y, { align: 'right' }); pdf.text(pesos(totalCompra(x.items)), W - M - 2, y, { align: 'right' });
+    }
     if (x.notas) { y += 10; pdf.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...gris).text(pdf.splitTextToSize(x.notas, W - 2 * M), M, y); }
     pdf.save(`orden-compra-${(prov?.nombre || 'proveedor').replace(/[^\w-]+/g, '_')}-${String(x.fecha).slice(0, 10)}.pdf`);
   }

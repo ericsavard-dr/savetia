@@ -334,7 +334,7 @@ export function crearGestion(h) {
       .sort((a, b) => a.vence.localeCompare(b.vence));
     const valor = productos.filter(p => p.controla_stock).reduce((s, p) => s + Math.max(0, stock.get(p.id) || 0) * Number(p.costo || 0), 0);
     el.innerHTML = `<div class="cabecera"><h1>Inventario y precios</h1><div class="fila">${esAdmin() ? '<button class="btn" id="nuevo">+ Nuevo producto o servicio</button>' : ''}</div></div>
-      <div class="v-kpis"><div class="v-kpi"><span>Productos con stock</span><b>${productos.filter(p => p.controla_stock).length}</b><small>valor a costo ${pesos(valor)}</small></div>
+      <div class="v-kpis"><div class="v-kpi"><span>Productos con stock</span><b>${productos.filter(p => p.controla_stock).length}</b><small>${esAdmin() ? 'valor a costo ' + pesos(valor) : 'con control de lotes'}</small></div>
         <div class="v-kpi"><span>Servicios con precio</span><b>${productos.filter(p => !p.controla_stock).length}</b></div>
         <div class="v-kpi"><span>Bajo stock mínimo</span><b>${bajo.length}</b><small>para reponer</small></div>
         <div class="v-kpi"><span>Lotes por vencer</span><b>${porVencer.length}</b><small>próximos 60 días</small></div></div>
@@ -423,7 +423,7 @@ export function crearGestion(h) {
         ${entrada ? '' : `<label>Motivo<select name="tipo">${opciones(['Merma', 'Vencido', 'Uso clínico', 'Ajuste'], 'Merma')}</select></label>`}
         <label>Cantidad${entrada ? '' : ' que sale'}<input type="number" name="cantidad" min="0.01" step="0.01" required></label>
         ${entrada ? `<label>Lote<input name="lote"></label><label>Vence<input type="date" name="vence"></label>
-          <label>Costo unitario ($)<input type="number" name="costo_unit" min="0" step="1" value="${esc(p.costo || '')}"></label>`
+          ${admin ? `<label>Costo unitario ($)<input type="number" name="costo_unit" min="0" step="1" value="${esc(p.costo || '')}"></label>` : ''}`
           : lotes.length ? `<label>Lote<select name="lote">${lotes.map(l => `<option value="${esc(l.lote)}">${esc(l.lote || 'Sin lote')} (${cantidadTxt(l.cantidad)})</option>`).join('')}</select></label>` : ''}
         <label class="ancho">Nota<input name="nota" placeholder="${entrada ? 'Proveedor, factura N°…' : 'Detalle'}"></label>
         <div class="acciones"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn">Guardar</button></div></form>`, dd => {
