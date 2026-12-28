@@ -9,6 +9,7 @@ import { crearHospital } from './hospital.js';
 import { crearClientes, SERVICIOS_PORTAL, ESTADOS_PRES } from './clientes.js';
 import { crearAdmin } from './admin.js';
 import { crearOpiniones } from './opiniones.js';
+import { dialogoClave, htmlMedidor, activarMedidor, problemaClave, errorClave } from './clave.js';
 import { mostrarPasos } from './primeros-pasos.js';
 import { crearCobros } from './cobros.js';
 import { montarBianca } from './bianca.js';
@@ -229,6 +230,7 @@ async function entrar(usuario) {
       activarPrueba: async (id, hasta) => { const { error } = await sb.rpc('activar_prueba', { p_clinica: id, p_hasta: hasta }); if (error) throw error; },
       topes: async () => { const { data, error } = await sb.rpc('ver_topes'); if (error) throw error; return data; },
       fijarTope: async (id, pacientes) => { const { error } = await sb.rpc('fijar_tope', { p_clinica: id, p_pacientes: pacientes }); if (error) throw error; },
+      cambiarClave,
       caducadas: async () => { const { data, error } = await sb.rpc('ver_caducadas'); if (error) throw error; return data; },
       caducar: async (id, si) => { const { error } = await sb.rpc('caducar_clinica', { p_clinica: id, p_caducar: si }); if (error) throw error; },
       salir: () => sb.auth.signOut().then(() => location.reload()),
@@ -253,7 +255,7 @@ async function entrar(usuario) {
         async p => { const { error } = await sb.rpc('actualizar_mis_datos', { p }); if (error) throw error; },
         { pedirHora: async x => { const { error } = await sb.rpc('pedir_hora', { p_paciente: x.paciente_id, p_dia: x.dia, p_franja: x.franja, p_servicio: x.servicio, p_motivo: x.motivo }); if (error) throw error; },
           responderPresupuesto: async (id, acepta, nombre) => { const { error } = await sb.rpc('responder_presupuesto', { p_id: id, p_acepta: acepta, p_nombre: nombre }); if (error) throw error; },
-          soyVeterinaria: () => pantallaCrearClinica(usuario, portalTutor) }); };
+          cambiarClave, soyVeterinaria: () => pantallaCrearClinica(usuario, portalTutor) }); };
       const tipo = usuario.user_metadata?.tipo;
       if (tutor && tipo !== 'veterinaria') return portalTutor();
       return tipo === 'tutor' ? pantallaTutorSinFicha(usuario) : pantallaCrearClinica(usuario, tutor ? portalTutor : null);
@@ -570,20 +572,31 @@ function pantallaLogin(mensaje = '') {
   };
 }
 
+// Cambiar la contraseña con la sesión abierta. Si la cuenta está recordada en este equipo, se actualiza ahí también.
+const cambiarClave = () => {
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());   // el menú del celular
+  return dialogoClave({ sb, dialogo, avisar, esc, alCambiar: async (correo, clave) => { if ((await cuentasRecordadas().catch(() => [])).includes(correo.toLowerCase())) recordarCuenta(correo, clave); } });
+};
+
 function pantallaNuevaClave() {
   $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <h1>Crea tu contraseña</h1>
     <form id="f-clave">
       <label>Tu nombre<input name="nombre" autocomplete="name"></label>
-      <label>Nueva contraseña (mínimo 8 caracteres)<input name="clave" type="password" minlength="8" autocomplete="new-password" required></label>
+      <label>Nueva contraseña (mínimo 8 caracteres)<input name="clave" type="password" minlength="8" autocomplete="new-password" required></label>${htmlMedidor}
+      <label>Repite la nueva contraseña<input name="repetida" type="password" autocomplete="new-password" required></label>
       <button class="btn">Guardar y entrar</button><p class="sutil" id="msg"></p>
     </form></div></div>`;
-  const f = document.getElementById('f-clave');
+  const f = document.getElementById('f-clave'), msg = document.getElementById('msg');
+  activarMedidor(f.clave, f.querySelector('.medidor'));
   f.onsubmit = async e => {
     e.preventDefault();
-    const { nombre, clave } = datosForm(f);
+    const { nombre, clave, repetida } = datosForm(f), b = f.querySelector('.btn');
+    b.disabled = true; msg.textContent = '';
+    const problema = await problemaClave(sb, clave || '', repetida || '');
+    if (problema) { b.disabled = false; msg.textContent = problema; return; }
     const { data, error } = await sb.auth.updateUser({ password: clave });
-    if (error) { document.getElementById('msg').textContent = 'No se pudo guardar: ' + error.message; return; }
+    if (error) { b.disabled = false; msg.textContent = errorClave(error); return; }
     if (nombre) await sb.from('perfiles').update({ nombre }).eq('id', data.user.id);
     history.replaceState(null, '', location.pathname + '#/agenda');
     entrar(data.user);
@@ -679,7 +692,7 @@ function marco(activa) {
       <button class="btn crear" data-accesos>+ Crear o buscar</button>
       ${listaMenu}
       <div class="pie">${esc(yo.nombre)}${db.demo ? ' · <b>modo prueba</b>' : ''}<br>
-        ${!db.demo && sessionStorage.getItem('ver-clinica') ? '<button class="btn chico sec" id="ir-vendedor">Panel del vendedor</button> ' : ''}<button class="btn chico sec" id="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>
+        ${!db.demo && sessionStorage.getItem('ver-clinica') ? '<button class="btn chico sec" id="ir-vendedor">Panel del vendedor</button> ' : ''}${db.demo ? '' : '<button class="btn chico sec" id="cambiar-clave">Cambiar contraseña</button> '}<button class="btn chico sec" id="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>
     </nav><header class="barra-movil"><a class="marca" href="#/clinica">${logoClinica(clinica.logo)}<span>${esc(clinica.nombre)}</span></a><button class="btn" data-accesos>+ Crear</button></header><main id="vista"></main>
     <nav class="barra-inferior" aria-label="Menú rápido">${barra.map(enlace).join('')}<button type="button" id="ver-mas"${['planes', 'opinion'].includes(activa) ? ' class="activo"' : ''}>${ico('mas')}<span>Más</span></button></nav></div>${db.demo ? '' : '<button id="estado-sync" class="estado-sync"></button>'}`;
   document.querySelector('nav.menu').scrollTop = scrollMenu;
@@ -687,11 +700,12 @@ function marco(activa) {
   document.querySelectorAll('[data-accesos]').forEach(b => b.onclick = dialogoAccesos);
   document.getElementById('ver-mas').onclick = () => dialogo(`<div class="fila"><h2 class="crece">Menú</h2><button class="btn chico sec" data-cerrar>Cerrar</button></div>
     <div class="menu-hoja">${listaMenu}</div>
-    <p class="sutil">${esc(yo.nombre)}</p><div class="fila">${document.getElementById('ir-vendedor') ? '<button class="btn chico sec" data-pulsar="ir-vendedor">Panel del vendedor</button>' : ''}<button class="btn chico sec" data-pulsar="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>`, d => {
+    <p class="sutil">${esc(yo.nombre)}</p><div class="fila">${document.getElementById('ir-vendedor') ? '<button class="btn chico sec" data-pulsar="ir-vendedor">Panel del vendedor</button>' : ''}${db.demo ? '' : '<button class="btn chico sec" data-pulsar="cambiar-clave">Cambiar contraseña</button>'}<button class="btn chico sec" data-pulsar="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>`, d => {
     d.classList.add('hoja');
     d.querySelectorAll('a').forEach(a => a.addEventListener('click', () => d.close()));
     d.querySelectorAll('[data-pulsar]').forEach(b => b.onclick = () => document.getElementById(b.dataset.pulsar)?.click());
   });
+  document.getElementById('cambiar-clave')?.addEventListener('click', cambiarClave);
   document.getElementById('salir').onclick = async () => {
     if (db.demo) { localStorage.removeItem('vetlosandes-modo'); location.reload(); return; }
     const pend = await db.pendientes();
@@ -1634,7 +1648,7 @@ async function vistaClinica(el) {
   const campo = (n, t, tipo = 'text') => `<label>${t}<input name="${n}" type="${tipo}" value="${esc(clinica[n])}"${admin ? '' : ' disabled'}></label>`;
   el.innerHTML = `<h1>Clínica</h1>
     ${MOSTRAR_PLANES ? `<a class="item plan-linea" href="#/planes"><span class="crece"><b>Plan ${esc(plan())}</b><span class="sutil">${plan() === 'Prueba' ? 'Prueba gratis · ver qué incluye cada plan' : clinica.plan_hasta && !db.demo ? 'Vigente hasta ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : 'Ver qué incluye cada plan'}</span></span><span class="chip">Ver planes</span></a>` : `<a class="item plan-linea" href="#/opinion"><span class="crece"><b>Prueba sin compromiso</b><span class="sutil">${pruebaCompleta() ? `Todas las funciones${db.demo ? '' : ' hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL')} · máximo 20 pacientes y 2 veterinarios` : plan() === 'Prueba' ? (vencido(clinica) ? 'Tu prueba terminó. Tus datos se mantienen.' : 'Falta activar tu prueba completa') : clinica.plan_hasta && !db.demo ? 'Funciones activas hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : 'Todas las funciones activas'}</span></span><span class="chip">Dar mi opinión</span></a>`}
-    <div class="solo-movil fila" style="margin-bottom:12px">${document.getElementById('ir-vendedor') ? '<button class="btn chico sec" data-pulsar="ir-vendedor">Panel del vendedor</button>' : ''}<button class="btn chico sec" data-pulsar="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>
+    <div class="solo-movil fila" style="margin-bottom:12px">${document.getElementById('ir-vendedor') ? '<button class="btn chico sec" data-pulsar="ir-vendedor">Panel del vendedor</button>' : ''}${db.demo ? '' : '<button class="btn chico sec" data-pulsar="cambiar-clave">Cambiar contraseña</button>'}<button class="btn chico sec" data-pulsar="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>
     <form class="grid tarjeta" id="f-cli">
       <div class="ancho fila"><span id="logo-caja">${logoClinica(logo, 'grande')}</span>
         ${admin ? `<label class="btn sec chico" style="flex-direction:row">${logo ? 'Cambiar logo' : 'Subir logo'}<input type="file" accept="image/*" id="subir-logo" hidden></label>` : ''}
@@ -1881,10 +1895,11 @@ async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos 
         : `<div class="hito doc tarjeta fila"><span class="crece"><b>${esc(fechaCorta(h.d.fecha))} · ${h.d.tipo === 'receta' ? 'Receta' : 'Orden de exámenes'} N° ${esc(h.d.folio)}</b>
             ${h.d.anulado ? ' <span class="chip cancelada">Anulada</span>' : ''}<br><span class="sutil">${esc(resumenDoc(h.d))}</span></span>
             <button class="btn chico sec" data-doc="${i}">Descargar PDF</button></div>`).join('')}</div>` : '<p class="vacio">Aún no hay registros.</p>'}
-      <p class="sutil" style="text-align:center;margin-top:24px"><a href="#" id="p-instalar">Instalar la app en este equipo</a> · ${ENLACE_AVISOS}${acc.soyVeterinaria ? ' · <a href="#" id="p-vet">Trabajo en una veterinaria</a>' : ''}</p>
+      <p class="sutil" style="text-align:center;margin-top:24px"><a href="#" id="p-instalar">Instalar la app en este equipo</a> · ${ENLACE_AVISOS}${acc.soyVeterinaria ? ' · <a href="#" id="p-vet">Trabajo en una veterinaria</a>' : ''}${acc.cambiarClave ? ' · <a href="#" id="p-clave">Cambiar contraseña</a>' : ''}</p>
     </div>`;
     document.getElementById('p-instalar').onclick = e => { e.preventDefault(); dialogoInstalar(); };
     document.getElementById('salir').onclick = salir;
+    document.getElementById('p-clave')?.addEventListener('click', e => { e.preventDefault(); acc.cambiarClave(); });
     document.getElementById('p-vet')?.addEventListener('click', e => { e.preventDefault(); acc.soyVeterinaria(); });
     document.getElementById('ayuda-tutor').onclick = () => dialogo(`<h2>Cómo usar tu portal</h2>${htmlInstrucciones('tutor')}<div class="acciones"><button class="btn" data-cerrar>Entendido</button></div>`);
     const bMis = document.getElementById('mis-datos');

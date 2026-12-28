@@ -488,3 +488,12 @@ main{overflow-anchor:none}
 .tipo-cuenta b{color:var(--tinta)}
 .tipo-cuenta label:has(:checked){border-color:var(--calipso)}
 input.codigo{font-size:26px;letter-spacing:.3em;text-align:center}
+
+/* Medidor de seguridad de la contraseña */
+.f-clave{display:grid;gap:12px}
+.medidor{display:grid;gap:4px;margin-top:-6px}
+.medidor .barra{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.medidor .barra i{height:6px;border-radius:3px;background:var(--borde)}
+.medidor[data-nivel="1"] i:nth-child(-n+1),.medidor[data-nivel="2"] i:nth-child(-n+2){background:var(--mal)}
+.medidor[data-nivel="3"] i:nth-child(-n+3){background:var(--ambar)}
+.medidor[data-nivel="4"] i:nth-child(-n+4),.medidor[data-nivel="5"] i{background:var(--ok)}

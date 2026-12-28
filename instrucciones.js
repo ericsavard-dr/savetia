@@ -27,6 +27,7 @@ const COMUNES = [
     'Entra con tu correo y contraseña. Deja marcada <b>Recordar mi cuenta en este equipo</b> solo si el equipo es tuyo y tiene clave.',
     'La próxima vez, toca tu cuenta en <b>Entrar como</b>. La ✕ la olvida en ese equipo.',
     '¿Olvidaste la contraseña? Escribe tu correo y toca <b>Olvidé mi contraseña</b>.',
+    'Para cambiarla, abre el menú y toca <b>Cambiar contraseña</b>. Te pedirá la actual.',
     'En un equipo compartido, usa siempre <b>Cerrar sesión</b> al terminar.'),
   T('Trabajar sin internet',
     'La app guarda una copia de los datos en el equipo: puedes seguir trabajando sin señal.',

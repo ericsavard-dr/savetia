@@ -67,7 +67,7 @@ export async function abrirPanelVendedor($app, opciones) {
 
     $app.innerHTML = `<div class="vendedor">
       <header class="v-cab"><div class="crece"><span class="sutil">Panel del vendedor${opciones.demo ? ' · datos de ejemplo' : ''}</span><h1>Tus clínicas clientes</h1></div>
-        <button class="btn sec" id="v-actualizar" title="Volver a cargar logos y datos de las clínicas">Actualizar</button>${opciones.irClinica ? '<button class="btn sec" id="ir-clinica">Ir a mi clínica</button>' : ''}<button class="btn sec" id="v-ayuda">Instrucciones</button><button class="btn sec" id="salir">Salir</button></header>
+        <button class="btn sec" id="v-actualizar" title="Volver a cargar logos y datos de las clínicas">Actualizar</button>${opciones.irClinica ? '<button class="btn sec" id="ir-clinica">Ir a mi clínica</button>' : ''}${opciones.cambiarClave ? '<button class="btn sec" id="v-clave">Cambiar contraseña</button>' : ''}<button class="btn sec" id="v-ayuda">Instrucciones</button><button class="btn sec" id="salir">Salir</button></header>
       <section class="v-kpis">
         ${[['Clínicas', num(cl.length), `${activas} activas esta semana`],
            ['Pagando', num(pagando.length), `$${num(ingreso)} al mes (referencial)`],
@@ -111,6 +111,7 @@ export async function abrirPanelVendedor($app, opciones) {
       <p class="sutil" style="margin-top:14px">Este panel muestra solo cantidades y fechas. Las fichas, los tutores y los datos clínicos de cada clínica no son visibles para el vendedor.</p>
     </div>`;
     $app.querySelector('#salir').onclick = opciones.salir;
+    $app.querySelector('#v-clave')?.addEventListener('click', opciones.cambiarClave);
     $app.querySelector('#op-csv')?.addEventListener('click', () => descargarOpiniones(opiniones));
     $app.querySelector('#v-ayuda').onclick = () => {
       const d = document.createElement('dialog');
