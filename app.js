@@ -237,10 +237,12 @@ async function entrar(usuario) {
   clinica = await db.clinica();
   cargarPrueba();
   db.alCambiar(e => {
-    if (e.cambio) { if (!document.querySelector('dialog[open]') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) refrescarDatos(); }
+    if (e.cruce) gestion.mostrarCruces();
+    else if (e.cambio) { if (!document.querySelector('dialog[open]') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) refrescarDatos(); }
     else pintarEstado(e);
   });
   arrancarRutas();
+  gestion.mostrarCruces();
 }
 async function refrescarDatos() { equipo = await db.perfiles(); yo = equipo.find(p => p.id === yo.id) || yo; clinica = await db.clinica(); cargarPrueba(); mostrar(); }
 

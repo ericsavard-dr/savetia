@@ -1,6 +1,8 @@
 // Trabajo sin internet: cada equipo guarda una copia de los datos de su clínica (IndexedDB).
 // Lo que se cambia sin señal queda en una cola y se sube al volver la conexión; luego se bajan los cambios del resto del equipo.
-// Si dos personas cambian lo mismo sin conexión, queda el último cambio que llega.
+// Si dos personas cambian lo mismo sin conexión, queda el último cambio que llega. Las cuentas de Caja no: se juntan (cuentas.js).
+
+import { juntar, subirCuenta } from './cuentas.js';
 
 const TABLAS = ['clinicas', 'perfiles', 'invitaciones', 'tutores', 'pacientes', 'consultas', 'vacunas', 'citas', 'documentos', 'bloqueos',
   'productos', 'movimientos', 'cuentas', 'cierres_caja', 'hospitalizaciones', 'cirugias', 'examenes', 'presupuestos', 'peluqueria', 'solicitudes', 'campanas', 'proveedores', 'compras', 'turnos'];
@@ -57,6 +59,33 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
     return copia(nueva);
   }
 
+  // Cuentas de Caja: `base` es la versión que la persona tenía a la vista. Se guarda solo lo que cambió, para no borrar lo de otra persona.
+  async function guardarCuenta(fila, base) {
+    fila = sinUniones(copia(fila)); base = base ? copia(base) : null;
+    const previa = fila.id ? await uno('cuentas', fila.id) : null;
+    let nueva = { creado: new Date().toISOString(), ...fila, id: fila.id || uuid() };
+    if (previa) { const r = juntar(previa, fila, base); nueva = r.cuenta; await anotarCruce(r.cruce); }
+    nueva.actualizado = new Date().toISOString();
+    await poner('cuentas', [nueva]);
+    await cola.agregar({ op: previa ? 'actualizar' : 'crear', tabla: 'cuentas', id: nueva.id, fila: previa ? fila : nueva, base });
+    pronto();
+    return copia(nueva);
+  }
+  // Guarda lo que otra persona cambió en la misma cuenta, para avisarlo una sola vez. El aviso sigue ahí hasta que se lee.
+  async function anotarCruce(x) {
+    if (!x) return;
+    const vistos = new Set((await meta.get('cruces_vistos')) || []);
+    const nuevo = (l, k) => l.filter(y => !vistos.has(k + y.id));
+    x = { ...x, en: new Date().toISOString(), items: nuevo(x.items, 'i'), itemsQuitados: nuevo(x.itemsQuitados, 'iq'), pagos: nuevo(x.pagos, 'p').filter(p => p.por !== usuarioId || x.deMas),
+      pagosQuitados: nuevo(x.pagosQuitados, 'pq'), choques: nuevo(x.choques, 'c'), anulada: x.anulada && !vistos.has('a' + x.cuenta_id) };
+    if (!x.items.length && !x.itemsQuitados.length && !x.pagos.length && !x.pagosQuitados.length && !x.choques.length && !x.anulada) return;
+    for (const [l, k] of [[x.items, 'i'], [x.itemsQuitados, 'iq'], [x.pagos, 'p'], [x.pagosQuitados, 'pq'], [x.choques, 'c']]) l.forEach(y => vistos.add(k + y.id));
+    if (x.anulada) vistos.add('a' + x.cuenta_id);
+    await meta.set('cruces_vistos', [...vistos].slice(-1000));
+    await meta.set('cruces', [...((await meta.get('cruces')) || []), x]);
+    oyentes.forEach(f => f({ cruce: true }));
+  }
+
   // ---------- Sincronización ----------
   async function subir() {
     for (const op of await cola.todas()) {
@@ -72,6 +101,10 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
           if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch (e) { /* sin JSON */ } throw new Error(m); }
           if (!data?.ok) throw new Error(data?.error || 'No se pudo enviar');
           await poner('documentos', [{ ...doc, enviado_a: data.para, enviado_en: new Date().toISOString() }]);
+        } else if (op.tabla === 'cuentas') {
+          const { fila, cruce } = await subirCuenta(sb, op);
+          await anotarCruce(cruce);
+          if (fila && !(await cola.todas()).some(o => o.n !== op.n && o.tabla === 'cuentas' && o.id === op.id)) await poner('cuentas', [fila]);   // si queda otro cambio en la cola, no se pisa
         } else {
           const fila = { ...op.fila }; delete fila.actualizado;
           if (op.tabla === 'documentos' && op.op === 'crear') { delete fila.folio; }
@@ -96,7 +129,7 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
   async function bajar() {
     let recibidos = 0;
     const marcas = (await meta.get('marcas')) || {};
-    const pendientes = new Set([...await cola.todas(), ...errores.map(x => x.op).filter(Boolean)].map(o => o.tabla + ':' + o.id));   // lo rechazado tampoco se pisa
+    const enEspera = async () => new Set([...await cola.todas(), ...errores.map(x => x.op).filter(Boolean)].map(o => o.tabla + ':' + o.id));   // lo rechazado tampoco se pisa
     for (const t of TABLAS) {
       for (;;) {
         let q = sb.from(t).select('*').order('actualizado').limit(500);
@@ -106,6 +139,7 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
         if (error && OPCIONALES.has(t) && /does not exist|not find|42P01|PGRST205|no table/i.test(`${error.code} ${error.message}`)) break;
         if (error) throw error;
         if (!data.length) break;
+        const pendientes = await enEspera();                  // se mira recién ahora, por si se guardó algo mientras bajaba
         await poner(t, data.filter(f => !pendientes.has(t + ':' + f.id))); recibidos += data.length;
         marcas[t] = data[data.length - 1].actualizado;
         if (data.length < 500) break;
@@ -227,7 +261,10 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
     },
     async borrar(tabla, id) { await quitar(tabla, id); await cola.agregar({ op: 'borrar', tabla, id }); pronto(); },
     async filas(tabla) { return todos(tabla); },
-    guardarFila: (tabla, fila) => guardar(tabla, fila),
+    guardarFila: (tabla, fila, base) => tabla === 'cuentas' ? guardarCuenta(fila, base) : guardar(tabla, fila),
+    // Avisos de cuentas que también cambió otra persona.
+    cruces: async () => (await meta.get('cruces')) || [],
+    async quitarCruces(vistos) { const ids = new Set(vistos.map(x => x.en + x.cuenta_id)); await meta.set('cruces', ((await meta.get('cruces')) || []).filter(x => !ids.has(x.en + x.cuenta_id))); },
     // La auditoría se lee directo de la nube (necesita internet; solo el administrador la ve).
     async auditoria(desde) {
       const { data, error } = await sb.from('auditoria').select('*').gte('en', desde).order('en', { ascending: false }).limit(2000);

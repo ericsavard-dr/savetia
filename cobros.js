@@ -164,7 +164,7 @@ export function crearCobros(h) {
         // Se parte de la cuenta guardada, por si alguien agregó un pago mientras tanto.
         const actual = cuentas.find(x => x.id === c.id) || c, ids = new Set(ps.map(p => p.id));
         const pagos = actual.pagos.map(p => ids.has(p.id) ? { ...p, docs } : p);
-        await intentar(() => db().guardarFila('cuentas', { id: c.id, pagos }), 'Folio registrado');
+        await intentar(() => db().guardarFila('cuentas', { id: c.id, pagos }, actual), 'Folio registrado');
         d.close(); if (alGuardar) alGuardar(pagos); else h.mostrar();
       };
     });
