@@ -9,6 +9,7 @@ import { crearHospital } from './hospital.js';
 import { crearClientes, SERVICIOS_PORTAL, ESTADOS_PRES } from './clientes.js';
 import { crearAdmin } from './admin.js';
 import { crearOpiniones } from './opiniones.js';
+import { mostrarPasos } from './primeros-pasos.js';
 import { crearCobros } from './cobros.js';
 import { montarBianca } from './bianca.js';
 import { htmlInstrucciones, NIVELES } from './instrucciones.js';
@@ -202,6 +203,8 @@ async function entrar(usuario) {
       opiniones: async () => { const { data, error } = await sb.rpc('ver_opiniones'); if (error) throw error; return data; },
       pruebas: async () => { const { data, error } = await sb.rpc('ver_pruebas'); if (error) throw error; return data; },
       activarPrueba: async (id, hasta) => { const { error } = await sb.rpc('activar_prueba', { p_clinica: id, p_hasta: hasta }); if (error) throw error; },
+      topes: async () => { const { data, error } = await sb.rpc('ver_topes'); if (error) throw error; return data; },
+      fijarTope: async (id, pacientes) => { const { error } = await sb.rpc('fijar_tope', { p_clinica: id, p_pacientes: pacientes }); if (error) throw error; },
       salir: () => sb.auth.signOut().then(() => location.reload()),
       irClinica: yo?.clinica_id ? () => { sessionStorage.setItem('ver-clinica', '1'); entrar(usuario); } : null
     });
@@ -334,7 +337,7 @@ function pantallaSinConfigurar() {
     <p style="text-align:center;margin:14px 0 0"><a href="#" id="ver-instalar">Cómo instalar la app en tu equipo</a></p></div></div>`;
   document.getElementById('demo').onclick = entrarDemo;
   document.getElementById('demo-tutor').onclick = portalDemo;
-  document.getElementById('demo-vendedor').onclick = () => abrirPanelVendedor($app, { cargar: async () => metricasDemo(), cambiarPlan: async () => { }, opiniones: async () => [opinionDemo()].filter(Boolean), pruebas: async () => [], activarPrueba: async () => { }, salir: () => location.reload(), demo: true });
+  document.getElementById('demo-vendedor').onclick = () => abrirPanelVendedor($app, { cargar: async () => metricasDemo(), cambiarPlan: async () => { }, opiniones: async () => [opinionDemo()].filter(Boolean), pruebas: async () => [], activarPrueba: async () => { }, topes: async () => [], fijarTope: async () => { }, salir: () => location.reload(), demo: true });
   document.getElementById('ver-instalar').onclick = e => { e.preventDefault(); dialogoInstalar(); };
 }
 
@@ -556,19 +559,25 @@ const RUTAS = { agenda: vistaAgenda, pacientes: vistaPacientes, paciente: vistaP
   planes: vistaPlanes, instrucciones: vistaInstrucciones };
 const plan = () => planDe(clinica, db.demo);
 // Prueba completa: todas las funciones con topes de pacientes y veterinarios. La fecha se recuerda para trabajar sin conexión.
-let pruebaHasta = null;
+let pruebaHasta = null, pruebaTope = null;
 const pruebaCompleta = () => db.demo ? localStorage.getItem('savetia-plan-demo') === PRUEBA_COMPLETA.nombre : enPruebaCompleta(clinica, pruebaHasta);
 async function cargarPrueba() {
   if (db.demo) return;
   const clave = 'savetia-prueba:' + clinica?.id;
   pruebaHasta = localStorage.getItem(clave);
+  pruebaTope = Number(localStorage.getItem(clave + ':tope')) || null;
   if (!navigator.onLine) return;
   const { data, error } = await sb.rpc('mi_prueba').then(r => r, e => ({ error: e }));
   if (error) return;
   pruebaHasta = data || null;
   if (data) localStorage.setItem(clave, data); else localStorage.removeItem(clave);
+  // Tope propio de las clínicas piloto. Si falta aplicar supabase/piloto.sql, rige el tope normal.
+  const t = await sb.rpc('mi_tope').then(r => r, e => ({ error: e }));
+  if (t.error) return;
+  pruebaTope = t.data || null;
+  if (pruebaTope) localStorage.setItem(clave + ':tope', pruebaTope); else localStorage.removeItem(clave + ':tope');
 }
-const topePacientes = () => pruebaCompleta() ? PRUEBA_COMPLETA.pacientes : limite(plan(), 'pacientes');
+const topePacientes = () => pruebaCompleta() ? pruebaTope || PRUEBA_COMPLETA.pacientes : limite(plan(), 'pacientes');
 // ¿Cabe una persona más con este rol? En la prueba completa solo cuentan quienes no son de recepción.
 const cabeUsuario = (rol, invitaciones, menos = null) => {
   const activos = equipo.filter(p => p.activo && p.id !== menos), cuenta = l => l.filter(x => x.rol !== 'recepcion').length;
@@ -883,6 +892,10 @@ async function vistaAgenda(el, r) {
     ${cuerpo}
     ${esAdmin ? '<div class="fila agenda-pie"><button class="btn chico sec" id="cerrar-agenda">Cerrar agenda (feriado, vacaciones…)</button></div>' : ''}`;
   if (!MOSTRAR_PLANES) opiniones.aviso(el);
+  mostrarPasos(el, yo, async () => { const [productos, pacientes] = await Promise.all([db.filas('productos'), db.filas('pacientes')]);
+    return { yo, clinica, equipo, productos, pacientes: pacientes.length, conPrecios: incluye(plan(), 'inventario') }; }, {
+    clinica: () => { location.hash = '#/clinica'; }, precios: () => { location.hash = '#/inventario?t=servicios'; }, paciente: () => { location.hash = '#/pacientes'; },
+    horario: () => { if (yo.rol === 'admin') location.hash = '#/equipo'; else dialogoPerfil(yo); }, firma: () => dialogoPerfil(yo) }).catch(() => {});
   el.querySelector('#fecha').onchange = e => e.target.value && (location.hash = irA(deISO(e.target.value)));
   if (incluye(plan(), 'clientes')) clientes.pendientes().then(n => { if (n) el.querySelector('#aviso-sol').innerHTML = `<a class="aviso-sol" href="#/clientes?t=solicitudes"><b>${n} hora${n > 1 ? 's' : ''} pedida${n > 1 ? 's' : ''} desde el portal</b> · toca para agendar</a>`; }).catch(() => {});
   el.querySelector('#nueva').onclick = () => dialogoCita({ inicio: `${fechaISO(dia)}T09:00`, veterinario: quien || yo.agenda_nombre || vets[0] });
@@ -1082,7 +1095,7 @@ function dialogoPlan(modulo, nombre) {
 }
 // Límite de la prueba gratis: muestra los planes en vez del formulario.
 function dialogoLimite(que) {
-  dialogo(`<h2>Llegaste al límite de tu ${MOSTRAR_PLANES ? 'plan' : 'prueba'}</h2><p>${esc(textoLimite(que, plan(), pruebaCompleta()))}</p>
+  dialogo(`<h2>Llegaste al límite de tu ${MOSTRAR_PLANES ? 'plan' : 'prueba'}</h2><p>${esc(textoLimite(que, plan(), pruebaCompleta(), topePacientes()))}</p>
     <div class="acciones"><button type="button" class="btn sec" data-cerrar>${MOSTRAR_PLANES ? 'Ahora no' : 'Cerrar'}</button><a class="btn" href="#/${MOSTRAR_PLANES ? 'planes" data-cerrar>Ver planes' : 'opinion" data-cerrar>Dar mi opinión'}</a></div>`);
 }
 function dialogoPaciente(p = {}, tutorFijo, revisado = false) {
@@ -1592,9 +1605,9 @@ function filaMedicamento(it = {}) {
 }
 
 function dialogoDocumento(tipo, paciente, { consulta_id = null, peso = null, notas = '' } = {}) {
-  if (!yo.firma) {
-    return dialogo(`<h2>Primero registra tu firma</h2><p>Para firmar ${tipo === 'receta' ? 'recetas' : 'órdenes'} necesitas tu firma, tu RUT y tu título profesional.</p>
-      <div class="acciones"><button class="btn sec" data-cerrar>Cerrar</button><button class="btn" id="ir">Registrar mi firma</button></div>`, d => {
+  if (!yo.firma || !yo.rut || !yo.titulo) {
+    return dialogo(`<h2>Primero completa tu firma</h2><p>Para firmar ${tipo === 'receta' ? 'recetas' : 'órdenes'} necesitas tu firma, tu RUT y tu título profesional.</p>
+      <div class="acciones"><button class="btn sec" data-cerrar>Cerrar</button><button class="btn" id="ir">Completar mis datos</button></div>`, d => {
       d.querySelector('#ir').onclick = () => { d.close(); dialogoPerfil(equipo.find(p => p.id === yo.id) || yo); };
     });
   }

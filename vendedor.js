@@ -3,7 +3,7 @@
 import { htmlInstrucciones } from './instrucciones.js';
 import { MOSTRAR_PLANES } from './config.js';
 import { htmlOpiniones, descargarOpiniones } from './opiniones.js';
-import { ORDEN as PLANES, PRUEBA_COMPLETA, enPruebaCompleta, PERIODOS, precioMes, totalPeriodo } from './planes.js';
+import { ORDEN as PLANES, PRUEBA_COMPLETA, PRUEBA_PILOTO, enPruebaCompleta, PERIODOS, precioMes, totalPeriodo } from './planes.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = n => Number(n || 0).toLocaleString('es-CL');
 const fecha = iso => iso ? new Date(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -35,10 +35,12 @@ export async function abrirPanelVendedor($app, opciones) {
   // Opiniones de quienes prueban la app. Si falta crear la tabla en la base, el resto del panel funciona igual.
   let opiniones = null;
   const cargarOpiniones = async () => { opiniones = opciones.opiniones ? await opciones.opiniones().catch(() => null) : null;
-    pruebas = opciones.pruebas ? await opciones.pruebas().catch(() => null) : null; };
+    pruebas = opciones.pruebas ? await opciones.pruebas().catch(() => null) : null;
+    topes = opciones.topes ? await opciones.topes().catch(() => null) : null; };
   let pruebas = null;   // [{ clinica_id, hasta }], o null si falta aplicar supabase/prueba.sql
+  let topes = null;     // [{ clinica_id, pacientes }] de las clínicas piloto, o null si falta aplicar supabase/piloto.sql
   const enPrueba = c => enPruebaCompleta(c, pruebas?.find(x => x.clinica_id === c.id)?.hasta);
-  const nombrePlan = c => enPrueba(c) ? PRUEBA_COMPLETA.nombre : c.plan || 'Prueba';
+  const nombrePlan = c => enPrueba(c) ? (topes?.some(x => x.clinica_id === c.id) ? PRUEBA_PILOTO : PRUEBA_COMPLETA).nombre : c.plan || 'Prueba';
   const panelOpiniones = () => opiniones ? htmlOpiniones(opiniones, esc) : '<h2>Opiniones de la prueba</h2><p class="sutil">No se pudieron cargar. Revisa tu conexión y que supabase/prueba.sql esté aplicado.</p>';
   await cargarOpiniones();
 
@@ -129,7 +131,7 @@ export async function abrirPanelVendedor($app, opciones) {
   function dialogoPlan(c) {
     const d = document.createElement('dialog');
     d.innerHTML = `<div class="contenido"><h2>Plan de ${esc(c.nombre)}</h2><form class="grid" id="f-plan">
-      <label>Plan<select name="plan">${['Prueba', ...(pruebas ? [PRUEBA_COMPLETA.nombre] : []), ...PLANES.slice(1)].map(p => `<option${p === nombrePlan(c) ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
+      <label>Plan<select name="plan">${['Prueba', ...(pruebas ? [PRUEBA_COMPLETA.nombre] : []), ...(pruebas && topes ? [PRUEBA_PILOTO.nombre] : []), ...PLANES.slice(1)].map(p => `<option${p === nombrePlan(c) ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
       <label>Período pagado<select name="meses"><option value="">Sin cambiar la fecha</option>${PERIODOS.map(x => `<option value="${x.meses}">${x.nombre}</option>`).join('')}</select></label>
       <label>Vigente hasta<input type="date" name="hasta" value="${esc(c.plan_hasta || '')}"></label>
       <p class="sutil ancho" id="v-precio">Vacío = sin fecha de término.</p>
@@ -137,25 +139,29 @@ export async function abrirPanelVendedor($app, opciones) {
     document.body.append(d); d.addEventListener('close', () => d.remove());
     d.querySelector('[data-cerrar]').onclick = () => d.close();
     const fp = d.querySelector('form');
-    const precio = () => { const pl = fp.plan.value, m = Number(fp.meses.value), completa = pl === PRUEBA_COMPLETA.nombre;
-      fp.meses.closest('label').hidden = completa; fp.hasta.required = completa;
-      if (completa) { d.querySelector('#v-precio').textContent = `Todas las funciones, hasta ${PRUEBA_COMPLETA.veterinarios} veterinarios y ${PRUEBA_COMPLETA.pacientes} pacientes. Sin cobro. Al terminar vuelve a la prueba básica y los datos se mantienen.`; return; }
+    const pruebaDe = n => [PRUEBA_COMPLETA, PRUEBA_PILOTO].find(x => x.nombre === n);
+    const precio = () => { const pl = fp.plan.value, m = Number(fp.meses.value), completa = pruebaDe(pl);
+      fp.meses.closest('label').hidden = completa; fp.hasta.required = !!completa;
+      if (completa) { d.querySelector('#v-precio').textContent = `Todas las funciones, hasta ${completa.veterinarios} veterinarios y ${completa.pacientes} pacientes. Sin cobro. Al terminar vuelve a la prueba básica y los datos se mantienen.`; return; }
       d.querySelector('#v-precio').textContent = pl === 'Prueba' ? 'La prueba gratis no tiene costo.' : m ? `${pl} ${PERIODOS.find(x => x.meses === m).nombre.toLowerCase()}: $${num(precioMes(pl, m))} + IVA al mes · total $${num(totalPeriodo(pl, m))} + IVA.` : `${pl}: desde $${num(precioMes(pl, 12))} + IVA al mes (anual) hasta $${num(precioMes(pl, 1))} (mensual).`; };
     fp.meses.onchange = () => { const m = Number(fp.meses.value); if (m) { const base = fp.hasta.value && new Date(fp.hasta.value + 'T12:00') > new Date() ? new Date(fp.hasta.value + 'T12:00') : new Date(); base.setMonth(base.getMonth() + m); fp.hasta.value = base.toISOString().slice(0, 10); } precio(); };
     fp.plan.onchange = () => {
-      if (fp.plan.value === PRUEBA_COMPLETA.nombre && !enPrueba(c)) { const x = new Date(); x.setDate(x.getDate() + PRUEBA_COMPLETA.dias); fp.hasta.value = x.toLocaleDateString('sv-SE'); }
+      if (pruebaDe(fp.plan.value) && !enPrueba(c)) { const x = new Date(); x.setDate(x.getDate() + PRUEBA_COMPLETA.dias); fp.hasta.value = x.toLocaleDateString('sv-SE'); }
       precio();
     };
     precio();
     d.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target);
-      const completa = f.get('plan') === PRUEBA_COMPLETA.nombre, nuevo = completa ? 'Clínica plus' : f.get('plan');
+      const completa = pruebaDe(f.get('plan')), nuevo = completa ? 'Clínica plus' : f.get('plan');
       try {
         // La marca va primero: sola no cambia nada, y así nunca queda Clínica plus sin los topes de la prueba.
         if (completa || pruebas?.some(x => x.clinica_id === c.id)) {
           const hasta = completa ? f.get('hasta') : null;
           await opciones.activarPrueba(c.id, hasta);
           pruebas = [...pruebas.filter(x => x.clinica_id !== c.id), ...(hasta ? [{ clinica_id: c.id, hasta }] : [])];
+          const piloto = completa === PRUEBA_PILOTO, era = topes?.some(x => x.clinica_id === c.id);
+          if (completa && piloto !== !!era) await opciones.fijarTope(c.id, piloto ? PRUEBA_PILOTO.pacientes : null);
+          if (topes) topes = [...topes.filter(x => x.clinica_id !== c.id), ...(piloto ? [{ clinica_id: c.id, pacientes: PRUEBA_PILOTO.pacientes }] : [])];
         }
         await opciones.cambiarPlan(c.id, nuevo, f.get('hasta') || null); c.plan = nuevo; c.plan_hasta = f.get('hasta') || null; d.close(); pintar(); }
       catch (err) { alert('No se pudo guardar: ' + (err.message || err)); }
