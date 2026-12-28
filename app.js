@@ -209,6 +209,11 @@ async function entrar(usuario) {
       irClinica: yo?.clinica_id ? () => { sessionStorage.setItem('ver-clinica', '1'); entrar(usuario); } : null
     });
   }
+  if (yo && !yo.clinica_id && navigator.onLine) {
+    // La copia de este equipo puede ser anterior a que la cuenta tuviera clínica: se confirma en la nube.
+    const { data: p } = await sb.from('perfiles').select('clinica_id').eq('id', usuario.id).maybeSingle();
+    if (p?.clinica_id) { await db.bajarTodo(); equipo = await db.perfiles(); yo = equipo.find(x => x.id === usuario.id) || yo; }
+  }
   if (yo && !yo.clinica_id) {
     // ¿Lo invitaron a una clínica? Si no, puede crear la suya.
     const { data: unida } = await sb.rpc('aceptar_invitacion');
@@ -320,8 +325,10 @@ function pantallaCrearClinica(usuario, verMascota = null) {
       const { error: e1 } = await sb.auth.updateUser({ data: aceptacion('encargo') });
       if (e1) { document.getElementById('msg').textContent = 'No se pudo registrar tu aceptación. Inténtalo de nuevo.'; return; }
     }
+    const b = f.querySelector('.btn'); b.disabled = true;
     const { error } = await sb.rpc('crear_clinica', { p_nombre: v.nombre, p_ciudad: v.ciudad, p_telefono: v.telefono });
-    if (error) { document.getElementById('msg').textContent = error.message; return; }
+    // Si la clínica ya se había creado (por ejemplo, se cortó la conexión justo después), se entra a ella.
+    if (error && !/ya pertenece/i.test(error.message)) { b.disabled = false; document.getElementById('msg').textContent = error.message; return; }
     entrar(usuario);
   };
 }
