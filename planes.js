@@ -38,6 +38,8 @@ export const LIMITES = {
 // En la base la clínica queda en Clínica plus con la misma fecha de término que en la tabla pruebas (supabase/prueba.sql).
 // Recepción no cuenta en el tope de veterinarios.
 export const PRUEBA_COMPLETA = { nombre: 'Prueba completa', dias: 30, pacientes: 20, veterinarios: 2 };
+// Clínicas piloto: la misma prueba con más pacientes. Se elige en el Panel del vendedor (supabase/piloto.sql).
+export const PRUEBA_PILOTO = { ...PRUEBA_COMPLETA, nombre: 'Prueba piloto', pacientes: 150 };
 export const enPruebaCompleta = (clinica, hasta) => !!hasta && clinica?.plan === 'Clínica plus' && clinica.plan_hasta === hasta && !vencido(clinica);
 export const RESUMEN = {
   'Prueba': ['Agenda, fichas y recordatorios', 'Hasta 15 pacientes', '1 usuario'],
@@ -115,8 +117,8 @@ export function pantallaBloqueada(modulo, actual, clinica, nombre = NOMBRE_MODUL
 }
 
 // Diálogo cuando se llega a un límite (pacientes o usuarios).
-export function textoLimite(que, plan, completa = false) {
-  if (completa) return que === 'pacientes' ? `La prueba completa permite hasta ${PRUEBA_COMPLETA.pacientes} pacientes. Las fichas que ya creaste se mantienen.` : `La prueba completa permite hasta ${PRUEBA_COMPLETA.veterinarios} veterinarios, contando administradores e invitaciones pendientes. Recepción no cuenta.`;
+export function textoLimite(que, plan, completa = false, tope = PRUEBA_COMPLETA.pacientes) {
+  if (completa) return que === 'pacientes' ? `La prueba completa permite hasta ${tope} pacientes. Las fichas que ya creaste se mantienen.` : `La prueba completa permite hasta ${PRUEBA_COMPLETA.veterinarios} veterinarios, contando administradores e invitaciones pendientes. Recepción no cuenta.`;
   const n = limite(plan, que);
   if (!MOSTRAR_PLANES) return que === 'pacientes' ? `Esta prueba permite hasta ${n} pacientes. Las fichas que ya creaste se mantienen.` : `Esta prueba permite hasta ${n} usuario${n === 1 ? '' : 's'}.`;
   return que === 'pacientes'
