@@ -4,6 +4,9 @@
 // Idea central: un solo registro hace todo. Al cobrar una vacuna se agrega a la cuenta del paciente
 // y se descuenta del stock (por lote); al pagar, entra a la caja del día y al panel del dueño.
 
+import { totalItem, totalItems, recalcular, juntar } from './cuentas.js';
+export { totalItems };
+
 export const TIPOS_PRODUCTO = ['Servicio', 'Medicamento', 'Vacuna', 'Antiparasitario', 'Alimento', 'Accesorio', 'Insumo'];
 export const AREAS = ['Consulta', 'Cirugía', 'Hospitalización', 'Laboratorio', 'Imagenología', 'Peluquería', 'Farmacia', 'Tienda', 'Otro'];
 export const MEDIOS = ['Efectivo', 'Débito', 'Crédito', 'Transferencia', 'Otro'];
@@ -11,9 +14,9 @@ const TIPOS_MOV = { Compra: 1, Ajuste: 0, Merma: -1, Vencido: -1, 'Uso clínico'
 
 const corto = v => !v ? '0' : v >= 1e6 ? '$' + (v / 1e6).toFixed(1).replace('.', ',') + 'M' : '$' + Math.round(v / 1000) + 'k';
 export const pesos = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
-const totalItem = i => Math.round((Number(i.cantidad) || 0) * (Number(i.precio) || 0) * (1 - (Number(i.descuento) || 0) / 100));
-export const totalItems = items => (items || []).reduce((s, i) => s + totalItem(i), 0);
 const saldo = c => Math.max(0, (Number(c.total) || 0) - (Number(c.pagado) || 0));
+const deMas = c => c.estado === 'anulada' ? 0 : Math.max(0, (Number(c.pagado) || 0) - Math.max(0, Number(c.total) || 0));
+const porRevisar = c => (c.pagos || []).some(p => p.revisar);
 const nuevoId = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
 const cantidadTxt = n => Number(n).toLocaleString('es-CL', { maximumFractionDigits: 2 });
 
@@ -47,13 +50,51 @@ export function crearGestion(h) {
     const [productos, movimientos, cuentas] = await Promise.all(['productos', 'movimientos', 'cuentas'].map(t => db().filas(t)));
     return { productos, movimientos, cuentas };
   };
-  const guardarCuenta = c => {
-    c.total = totalItems(c.items);
-    c.pagado = (c.pagos || []).reduce((s, p) => s + (Number(p.monto) || 0), 0);
-    if (c.estado !== 'anulada') c.estado = c.total > 0 && c.pagado >= c.total ? 'cerrada' : 'abierta';
-    const { paciente, tutor, ...fila } = c;
-    return db().guardarFila('cuentas', fila);
+  // Versión de cada cuenta tal como se abrió: al guardar se compara con ella para subir solo lo que esta persona cambió.
+  const bases = new WeakMap();
+  const abrir = c => { c = JSON.parse(JSON.stringify(c)); bases.set(c, JSON.parse(JSON.stringify(c))); return c; };
+  const guardarCuenta = async c => {
+    const { paciente, tutor, ...fila } = recalcular(c);
+    return abrir(await db().guardarFila('cuentas', fila, bases.get(c)));
   };
+  // Lo que otra persona hizo en la misma cuenta, en frases.
+  const lista = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l.at(-1);
+  const pagoTxt = p => { const quien = equipo().find(x => x.id === p.por)?.nombre; return `${pesos(p.monto)} (${p.medio}${quien ? ', ' + quien : ''})`; };
+  const itemsTxt = l => lista(l.map(i => i.nombre));
+  function frasesCruce(x) {
+    return [x.pagos.length && `Registró ${x.pagos.length > 1 ? 'los pagos' : 'el pago'} de ${lista(x.pagos.map(pagoTxt))}.`,
+      x.items.length && `Agregó ${itemsTxt(x.items)}.`, x.itemsQuitados.length && `Quitó ${itemsTxt(x.itemsQuitados)}.`,
+      x.pagosQuitados.length && `Quitó el pago de ${lista(x.pagosQuitados.map(pagoTxt))}.`, x.anulada && 'Anuló la cuenta.'].filter(Boolean);
+  }
+  // Avisos pendientes de cuentas que dos personas cambiaron a la vez. Si hay algo abierto, espera a que se cierre.
+  let esperandoCierre = false;
+  async function mostrarCruces() {
+    if (!db().cruces) return;
+    const abierto = document.querySelector('dialog[open]');
+    if (abierto) {
+      if (!esperandoCierre) { esperandoCierre = true; abierto.addEventListener('close', () => { esperandoCierre = false; setTimeout(mostrarCruces, 50); }); }
+      return;
+    }
+    const cruces = await db().cruces(); if (!cruces.length || document.querySelector('dialog[open]')) return;
+    const cuentas = new Map((await db().filas('cuentas')).map(c => [c.id, c]));
+    const bloques = await Promise.all(cruces.map(async x => {
+      const c = cuentas.get(x.cuenta_id), pac = c?.paciente_id ? await db().paciente(c.paciente_id).catch(() => null) : null;
+      const revisar = [x.deMas && c && c.pagado > c.total && `La cuenta quedó con ${pesos(c.pagado - c.total)} pagados de más. Revisa si es el mismo pago anotado dos veces.`,
+        x.misPagosEnAnulada && 'Tu pago quedó en la cuenta anulada y no suma en la caja. Devuélvelo o regístralo en otra cuenta.',
+        x.yoAnulo && x.pagos.length && 'Ese pago quedó en la cuenta que anulaste y no suma en la caja. Devuélvelo o regístralo en otra cuenta.',
+        x.choques.length && 'Las dos anotaron datos distintos en el mismo pago. Quedaron los primeros: revisa el folio de la boleta.'].filter(Boolean);
+      return `<div class="tarjeta"><b>${esc(pac ? pac.nombre + (pac.tutor ? ' · ' + pac.tutor.nombre : '') : c?.cliente || 'Venta sin ficha')}</b>
+        ${frasesCruce(x).map(f => `<p style="margin:6px 0 0">${esc(f)}</p>`).join('')}
+        ${revisar.map(f => `<p style="margin:6px 0 0;color:var(--mal)"><b>${esc(f)}</b></p>`).join('')}
+        ${c ? `<p style="margin:8px 0 0"><button type="button" class="btn chico sec" data-ver="${c.id}">Ver cuenta</button></p>` : ''}</div>`;
+    }));
+    dialogo(`<h2>Otra persona cambió la misma cuenta</h2><p class="sutil">Se conservó lo que hicieron las dos.</p>${bloques.join('')}
+      <div class="acciones"><button type="button" class="btn" data-cerrar>Entendido</button></div>`, d => {
+      let ver = null;
+      d.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { ver = cuentas.get(b.dataset.ver); d.close(); });
+      d.addEventListener('close', async () => { await db().quitarCruces(cruces); if (ver) dialogoCuenta(ver); else h.mostrar(); });
+    });
+  }
 
   // Agrega ítems a una cuenta y descuenta del inventario lo que corresponde.
   async function agregarItems(cuenta, nuevos, productos) {
@@ -87,7 +128,7 @@ export function crearGestion(h) {
   async function cuentaDe(paciente) {
     const cuentas = await db().filas('cuentas');
     const abierta = cuentas.filter(c => c.paciente_id === paciente.id && c.estado === 'abierta').sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))[0];
-    return abierta || { id: nuevoId(), fecha: new Date().toISOString(), paciente_id: paciente.id, tutor_id: paciente.tutor_id || null, estado: 'abierta', items: [], pagos: [], total: 0, pagado: 0 };
+    return abierta ? abrir(abierta) : { id: nuevoId(), fecha: new Date().toISOString(), paciente_id: paciente.id, tutor_id: paciente.tutor_id || null, estado: 'abierta', items: [], pagos: [], total: 0, pagado: 0 };
   }
   // Para usar desde la ficha: cobra en la cuenta abierta del paciente.
   async function cobrar(paciente, items) {
@@ -110,11 +151,22 @@ export function crearGestion(h) {
     let { productos } = await leer().then(x => ({ productos: x.productos }));
     productos = productos.filter(p => p.activo !== false);
     let movs = await db().filas('movimientos');
-    let c = JSON.parse(JSON.stringify(cuenta));
+    let c = abrir(cuenta), aviso = '';
     let pac = paciente || (c.paciente_id ? await db().paciente(c.paciente_id).catch(() => null) : null);
     const d = dialogo(`<div id="cta"></div>`);
     const caja = d.querySelector('#cta');
     const nombreVet = id => equipo().find(x => x.id === id)?.nombre || '';
+
+    // Trae lo que otra persona haya guardado en esta cuenta mientras está abierta. Devuelve true si cambió algo.
+    const ponerAlDia = async () => {
+      const guardada = (await db().filas('cuentas')).find(x => x.id === c.id); if (!guardada) return false;
+      const { cruce } = juntar(guardada, c, c); if (!cruce) return false;
+      c = abrir(guardada); movs = await db().filas('movimientos');
+      aviso = 'Otra persona acaba de cambiar esta cuenta. ' + frasesCruce(cruce).join(' ');
+      return true;
+    };
+    const escribiendo = () => { const a = document.activeElement; return caja.contains(a) && a.tagName === 'INPUT' && a.value !== a.defaultValue; };
+    const dejarDeOir = db().alCambiar?.(async e => { if (e.cambio && !escribiendo() && await ponerAlDia()) pintar(); });
 
     const pintar = () => {
       const stock = stockPorProducto(movs);
@@ -122,6 +174,11 @@ export function crearGestion(h) {
       caja.innerHTML = `<div class="fila"><h2 class="crece" style="margin:0">Cuenta · ${quien}</h2>
           <span class="chip ${c.estado === 'cerrada' ? 'confirmada' : c.estado === 'anulada' ? 'cancelada' : ''}">${c.estado === 'cerrada' ? 'Pagada' : c.estado === 'anulada' ? 'Anulada' : 'Abierta'}</span></div>
         <p class="sutil" style="margin:4px 0 10px">${esc(fechaHora(c.fecha))}</p>
+        ${aviso ? `<div class="tarjeta plan-aviso" role="status">${esc(aviso)}</div>` : ''}
+        ${c.estado === 'anulada' && porRevisar(c) ? `<div class="tarjeta plan-aviso"><b>Hay un pago en esta cuenta anulada.</b> No suma en la caja: devuélvelo o regístralo en otra cuenta.
+          <p style="margin:8px 0 0"><button type="button" class="btn chico" id="c-revisado">Ya lo resolví</button></p></div>` : ''}
+        ${deMas(c) ? `<div class="tarjeta plan-aviso"><b>Hay ${pesos(deMas(c))} pagados de más.</b> Revisa si es el mismo pago anotado dos veces.
+          ${esAdmin() ? c.pagos.filter(p => !p.docs?.length).map(p => `<p style="margin:8px 0 0"><button type="button" class="btn chico peligro" data-qp="${p.id}">Quitar ${esc(pagoTxt(p))}</button></p>`).join('') : 'Un administrador puede quitar el que sobra.'}</div>` : ''}
         ${!pac && !c.items.length && c.estado !== 'anulada' ? `<div class="fila" style="margin-bottom:10px">
           <input id="c-pac" placeholder="Buscar paciente o tutor (opcional)" class="crece" autocomplete="off">
           <input id="c-cli" placeholder="o nombre del cliente" value="${esc(c.cliente || '')}" style="max-width:200px"></div><div id="c-res" class="lista"></div>` : ''}
@@ -204,15 +261,32 @@ export function crearGestion(h) {
       };
 
       caja.querySelectorAll('[data-q]').forEach(b => b.onclick = async () => {
-        c = await intentar(() => quitarItem(c, b.dataset.q), 'Quitado'); movs = await db().filas('movimientos'); pintar();
+        aviso = ''; c = await intentar(() => quitarItem(c, b.dataset.q), 'Quitado'); movs = await db().filas('movimientos'); pintar();
       });
       const fp = caja.querySelector('#c-pagar');
       if (fp) fp.onsubmit = async e => {
         e.preventDefault(); const v = datosForm(fp);
         if (!c.items.length) return avisar('Agrega al menos un ítem', true);
-        c.pagos = [...(c.pagos || []), { id: nuevoId(), fecha: new Date().toISOString(), monto: Math.round(v.monto), medio: v.medio, por: yo()?.id || null }];
-        c = await intentar(() => guardarCuenta(c), 'Pago registrado'); pintar();
+        // Antes de cobrar se mira si otra persona ya pagó o cambió algo, para no registrar dos veces lo mismo.
+        const boton = fp.querySelector('button'); if (boton.disabled) return; boton.disabled = true;
+        const vista = c;                                     // la sincronización puede ponerla al día por su cuenta
+        if (navigator.onLine && db().sincronizar) await Promise.race([db().sincronizar(), new Promise(r => setTimeout(r, 3000))]);
+        if (await ponerAlDia().catch(() => false) || c !== vista) { pintar(); return avisar('La cuenta cambió. Revisa el saldo antes de cobrar', true); }
+        const antes = c.pagos || [];
+        c.pagos = [...antes, { id: nuevoId(), fecha: new Date().toISOString(), monto: Math.round(v.monto), medio: v.medio, por: yo()?.id || null }];
+        try { c = await intentar(() => guardarCuenta(c), 'Pago registrado'); aviso = ''; } catch { c.pagos = antes; recalcular(c); }
+        pintar();
       };
+      caja.querySelectorAll('[data-qp]').forEach(b => b.onclick = async () => {
+        const p = c.pagos.find(x => x.id === b.dataset.qp);
+        if (!confirm(`¿Quitar el pago de ${pagoTxt(p)}? Hazlo solo si está anotado dos veces.`)) return;
+        c.pagos = c.pagos.filter(x => x !== p); aviso = '';
+        c = await intentar(() => guardarCuenta(c), 'Pago quitado'); pintar();
+      });
+      caja.querySelector('#c-revisado')?.addEventListener('click', async () => {
+        c.pagos = c.pagos.map(p => p.revisar ? { ...p, revisar: false } : p);
+        c = await intentar(() => guardarCuenta(c), 'Listo'); pintar();
+      });
       caja.querySelector('#c-anular')?.addEventListener('click', async () => {
         const docs = cobros?.resumenDocs(c) || [];
         if (!confirm('¿Anular esta cuenta? Los productos vuelven al stock.' + (docs.length ? `\n\nTiene ${docs.join(' y ')}. Anúlala también donde la emitiste: SaVetia no lo hace.` : ''))) return;
@@ -224,7 +298,8 @@ export function crearGestion(h) {
       caja.querySelector('#c-pdf')?.addEventListener('click', () => comprobante(c, pac).catch(e => avisar('No se pudo generar: ' + e.message, true)));
     };
     pintar();
-    d.addEventListener('close', () => h.mostrar());
+    if (navigator.onLine) db().sincronizar?.();
+    d.addEventListener('close', () => { dejarDeOir?.(); h.mostrar(); });
   }
 
   async function comprobante(c, pac) {
@@ -276,12 +351,15 @@ export function crearGestion(h) {
     const pagosHoy = cuentas.filter(c => c.estado !== 'anulada').flatMap(c => (c.pagos || []).filter(p => fechaISO(new Date(p.fecha)) === hoy).map(p => ({ ...p, cuenta: c })));
     const porMedio = Object.fromEntries(MEDIOS.map(m => [m, 0])); pagosHoy.forEach(p => porMedio[p.medio] = (porMedio[p.medio] || 0) + Number(p.monto));
     const abiertas = cuentas.filter(c => c.estado === 'abierta').sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const revisar = cuentas.filter(c => deMas(c) || (c.estado === 'anulada' && porRevisar(c)));
     const porCobrar = cuentas.filter(c => c.estado !== 'anulada').reduce((s, c) => s + saldo(c), 0);
     el.innerHTML = `<div class="cabecera"><h1>Caja</h1><div class="fila"><button class="btn" id="nueva">+ Nueva venta</button></div></div>
       <div class="v-kpis"><div class="v-kpi"><span>Ingresos de hoy</span><b>${pesos(pagosHoy.reduce((s, p) => s + Number(p.monto), 0))}</b><small>${pagosHoy.length} pago(s)</small></div>
         <div class="v-kpi"><span>Cuentas abiertas</span><b>${abiertas.length}</b><small>${pesos(abiertas.reduce((s, c) => s + saldo(c), 0))} por cobrar</small></div>
         <div class="v-kpi"><span>Deuda total de clientes</span><b>${pesos(porCobrar)}</b><small>todas las cuentas</small></div>
         <div class="v-kpi"><span>Productos y servicios</span><b>${productos.length}</b><small><a href="#/inventario">ver lista de precios</a></small></div></div>
+      ${revisar.length ? `<div class="tarjeta plan-aviso"><b>Por revisar</b>${(await Promise.all(revisar.map(async c => `<p style="margin:8px 0 0">${await nombre(c)}: ${deMas(c) ? pesos(deMas(c)) + ' pagados de más' : 'un pago en una cuenta anulada'}
+        <button type="button" class="btn chico sec" data-rev="${c.id}">Ver cuenta</button></p>`))).join('')}</div>` : ''}
       <div class="pestanas">${[['abiertas', `Cuentas abiertas (${abiertas.length})`], ['hoy', 'Caja de hoy'], ['historial', 'Historial']]
         .map(([k, t]) => `<button data-t="${k}" class="${k === pestana ? 'activo' : ''}">${t}</button>`).join('')}</div><div id="pest"></div>`;
     const pest = el.querySelector('#pest');
@@ -321,6 +399,7 @@ export function crearGestion(h) {
     el.querySelectorAll('.pestanas button').forEach(b => b.onclick = () => pintar(b.dataset.t));
     await pintar(pestana);
     el.querySelector('#nueva').onclick = nuevaVenta;
+    el.querySelectorAll('[data-rev]').forEach(b => b.onclick = () => dialogoCuenta(revisar.find(c => c.id === b.dataset.rev)));
   }
 
   // ---------- Inventario y precios ----------
@@ -505,5 +584,5 @@ export function crearGestion(h) {
       <p class="sutil">Ingresos = pagos recibidos. Ventas = total cobrado en cuentas del mes (pagadas o no). El margen usa el costo registrado en Inventario y precios.</p>`;
   }
 
-  return { usarCobros: x => { cobros = x; }, nuevaVenta, vistaCaja, vistaInventario, vistaPanel, dialogoCuenta, cuentaDe, cobrar, usar, saldoPaciente, leer, lotesDe, stockPorProducto };
+  return { mostrarCruces, usarCobros: x => { cobros = x; }, nuevaVenta, vistaCaja, vistaInventario, vistaPanel, dialogoCuenta, cuentaDe, cobrar, usar, saldoPaciente, leer, lotesDe, stockPorProducto };
 }
