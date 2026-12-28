@@ -1,5 +1,5 @@
 import { createClient } from './vendor/supabase.js';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, PRODUCTO, MOSTRAR_PLANES, VERSION_LEGAL } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, PRODUCTO, MOSTRAR_PLANES, VERSION_LEGAL, VENTAS_CORREO } from './config.js';
 import { armarContenido, generarPDF, generarCarnet, nombreCarnet, huella, nuevoCodigo, nombreArchivo, EXAMENES } from './documentos.js';
 import { demo, metricasDemo } from './datos.js';
 import { abrirPanelVendedor } from './vendedor.js';
@@ -182,9 +182,33 @@ async function iniciar() {
   await entrar(session.user);
 }
 
+// Clínica caducada desde el Panel del vendedor (supabase/caducar.sql). Sin señal vale lo último que se supo.
+const CLAVE_CADUCADA = 'savetia-caducada';
+async function accesoVigente(id) {
+  const { data, error } = await sb.rpc('mi_clinica_caducada').then(r => r, e => ({ error: e }));
+  if (error) return error.code === 'PGRST202' || localStorage.getItem(CLAVE_CADUCADA) !== id;
+  if (data === true) localStorage.setItem(CLAVE_CADUCADA, id); else localStorage.removeItem(CLAVE_CADUCADA);
+  return data !== true;
+}
+function pantallaCaducada(usuario) {
+  if (document.getElementById('caducada')) return;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  $app.innerHTML = `<div class="login" id="caducada"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+    <h1>El acceso de tu clínica terminó</h1>
+    <p>Tus datos se conservan. Para volver a usar SaVetia o pedir una copia, escribe a <a href="mailto:${esc(VENTAS_CORREO)}">${esc(VENTAS_CORREO)}</a>.</p>
+    <div class="fila"><button class="btn" id="reintentar">Volver a intentar</button><button class="btn sec" id="salir">Cerrar sesión</button></div></div></div>`;
+  document.getElementById('reintentar').onclick = () => location.reload();
+  document.getElementById('salir').onclick = async () => {
+    // La copia del equipo se borra, salvo que tenga cambios que nunca se subieron.
+    if (!(await db.pendientes())) { db.cerrar(); indexedDB.deleteDatabase('app-vet-' + usuario.id); localStorage.removeItem('app-vet-usuario'); }
+    await sb.auth.signOut().catch(() => {}); location.reload();
+  };
+}
+
 async function entrar(usuario) {
   db?.cerrar?.();
-  db = await crearLocal(sb, usuario.id, { generarPDFBase64: async d => (await generarPDF(d, clinica?.logo)).output('datauristring').split(',')[1] });
+  db = await crearLocal(sb, usuario.id, { generarPDFBase64: async d => (await generarPDF(d, clinica?.logo)).output('datauristring').split(',')[1],
+    permitido: () => accesoVigente(usuario.id) });
   localStorage.setItem('app-vet-usuario', usuario.id);
   if (!(await db.tieneDatos())) {
     if (!navigator.onLine) { $app.innerHTML = '<div class="login"><div class="tarjeta"><h1>Sin conexión</h1><p>La primera vez en este equipo se necesita internet para descargar los datos de la clínica.</p></div></div>'; return; }
@@ -205,10 +229,14 @@ async function entrar(usuario) {
       activarPrueba: async (id, hasta) => { const { error } = await sb.rpc('activar_prueba', { p_clinica: id, p_hasta: hasta }); if (error) throw error; },
       topes: async () => { const { data, error } = await sb.rpc('ver_topes'); if (error) throw error; return data; },
       fijarTope: async (id, pacientes) => { const { error } = await sb.rpc('fijar_tope', { p_clinica: id, p_pacientes: pacientes }); if (error) throw error; },
+      caducadas: async () => { const { data, error } = await sb.rpc('ver_caducadas'); if (error) throw error; return data; },
+      caducar: async (id, si) => { const { error } = await sb.rpc('caducar_clinica', { p_clinica: id, p_caducar: si }); if (error) throw error; },
       salir: () => sb.auth.signOut().then(() => location.reload()),
       irClinica: yo?.clinica_id ? () => { sessionStorage.setItem('ver-clinica', '1'); entrar(usuario); } : null
     });
   }
+  // Con señal débil no se espera más de 4 segundos: la sincronización vuelve a revisarlo.
+  if (!(await Promise.race([accesoVigente(usuario.id), new Promise(r => setTimeout(() => r(localStorage.getItem(CLAVE_CADUCADA) !== usuario.id), 4000))]))) return pantallaCaducada(usuario);
   if (yo && !yo.clinica_id && navigator.onLine) {
     // La copia de este equipo puede ser anterior a que la cuenta tuviera clínica: se confirma en la nube.
     const { data: p } = await sb.from('perfiles').select('clinica_id').eq('id', usuario.id).maybeSingle();
@@ -245,7 +273,8 @@ async function entrar(usuario) {
   clinica = await db.clinica();
   cargarPrueba();
   db.alCambiar(e => {
-    if (e.cruce) gestion.mostrarCruces();
+    if (e.caducada) pantallaCaducada(usuario);
+    else if (e.cruce) gestion.mostrarCruces();
     else if (e.cambio) { if (!document.querySelector('dialog[open]') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) refrescarDatos(); }
     else pintarEstado(e);
   });
@@ -350,7 +379,7 @@ function pantallaSinConfigurar() {
     <p style="text-align:center;margin:14px 0 0"><a href="#" id="ver-instalar">Cómo instalar la app en tu equipo</a></p></div></div>`;
   document.getElementById('demo').onclick = entrarDemo;
   document.getElementById('demo-tutor').onclick = portalDemo;
-  document.getElementById('demo-vendedor').onclick = () => abrirPanelVendedor($app, { cargar: async () => metricasDemo(), cambiarPlan: async () => { }, opiniones: async () => [opinionDemo()].filter(Boolean), pruebas: async () => [], activarPrueba: async () => { }, topes: async () => [], fijarTope: async () => { }, salir: () => location.reload(), demo: true });
+  document.getElementById('demo-vendedor').onclick = () => abrirPanelVendedor($app, { cargar: async () => metricasDemo(), cambiarPlan: async () => { }, opiniones: async () => [opinionDemo()].filter(Boolean), pruebas: async () => [], activarPrueba: async () => { }, topes: async () => [], fijarTope: async () => { }, caducadas: async () => [], caducar: async () => { }, salir: () => location.reload(), demo: true });
   document.getElementById('ver-instalar').onclick = e => { e.preventDefault(); dialogoInstalar(); };
 }
 
@@ -700,6 +729,7 @@ function dialogoAccesos() {
   });
 }
 async function mostrar() {
+  if (document.getElementById('caducada')) return;   // clínica sin acceso: ninguna vista vuelve a pintarse encima
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   const r = ruta();
   const el = marco(r.nombre === 'paciente' ? 'pacientes' : r.nombre);

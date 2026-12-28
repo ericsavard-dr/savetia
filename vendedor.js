@@ -38,16 +38,20 @@ export async function abrirPanelVendedor($app, opciones) {
   let opiniones = null;
   const cargarOpiniones = async () => { opiniones = opciones.opiniones ? await opciones.opiniones().catch(() => null) : null;
     pruebas = opciones.pruebas ? await opciones.pruebas().catch(() => null) : null;
+    caducadas = opciones.caducadas ? await opciones.caducadas().catch(() => null) : null;
     topes = opciones.topes ? await opciones.topes().catch(() => null) : null; };
   let pruebas = null;   // [{ clinica_id, hasta }], o null si falta aplicar supabase/prueba.sql
   let topes = null;     // [{ clinica_id, pacientes }] de las clínicas piloto, o null si falta aplicar supabase/piloto.sql
+  let caducadas = null; // [{ clinica_id, desde }], o null si falta aplicar supabase/caducar.sql
+  let verCaducadas = false;
   const enPrueba = c => enPruebaCompleta(c, pruebas?.find(x => x.clinica_id === c.id)?.hasta);
   const nombrePlan = c => enPrueba(c) ? (topes?.some(x => x.clinica_id === c.id) ? PRUEBA_PILOTO : PRUEBA_COMPLETA).nombre : c.plan || 'Prueba';
   const panelOpiniones = () => opiniones ? htmlOpiniones(opiniones, esc) : '<h2>Opiniones de la prueba</h2><p class="sutil">No se pudieron cargar. Revisa tu conexión y que supabase/prueba.sql esté aplicado.</p>';
   await cargarOpiniones();
 
   const pintar = () => {
-    const cl = m.clinicas;
+    const fuera = new Map((caducadas || []).map(x => [x.clinica_id, x.desde]));
+    const cl = m.clinicas.filter(c => !fuera.has(c.id)), idas = m.clinicas.filter(c => fuera.has(c.id));   // las caducadas no cuentan ni aparecen arriba
     const suma = k => cl.reduce((s, c) => s + Number(c[k] || 0), 0);
     const pagando = cl.filter(c => c.plan && c.plan !== 'Prueba' && !enPrueba(c));
     const ingreso = pagando.reduce((s, c) => s + precioMes(c.plan, 1), 0);
@@ -91,7 +95,7 @@ export async function abrirPanelVendedor($app, opciones) {
       <div class="v-tabla"><table class="stack"><thead><tr><th>Clínica</th><th>Plan</th><th>Uso</th><th>Equipo</th><th>Pacientes</th><th>Consultas 30 d</th><th>Citas 30 d</th><th>Documentos 30 d</th><th>Portal</th><th>Últimos 6 meses</th><th>Última actividad</th></tr></thead>
         <tbody>${lista.map(c => { const [k, t] = salud(c); return `<tr>
           <td data-l="Clínica"><div class="v-clinica">${logoDe(c)}<span><b>${esc(c.nombre)}</b><br><span class="sutil">${esc(c.ciudad || '')}${c.ciudad ? ' · ' : ''}desde ${fecha(c.creado)}${c.telefono || c.correo ? '<br>' + esc([c.telefono, c.correo].filter(Boolean).join(' · ')) : ''}</span></span></div></td>
-          <td data-l="Plan"><button class="btn chico sec" data-plan="${esc(c.id)}">${esc(nombrePlan(c))}</button>${c.plan_hasta ? `<br><span class="sutil">hasta ${fecha(c.plan_hasta)}</span>` : ''}</td>
+          <td data-l="Plan"><button class="btn chico sec" data-plan="${esc(c.id)}">${esc(nombrePlan(c))}</button>${c.plan_hasta ? `<br><span class="sutil">hasta ${fecha(c.plan_hasta)}</span>` : ''}${caducadas ? `<br><button class="btn chico peligro" style="margin-top:6px" data-caducar="${esc(c.id)}">Caducar</button>` : ''}</td>
           <td data-l="Uso"><span class="salud ${k}">${t}</span></td>
           <td data-l="Equipo">${num(c.usuarios)} <span class="sutil">(${num(c.veterinarios)} vet.)</span></td>
           <td data-l="Pacientes">${num(c.pacientes)}</td><td data-l="Consultas 30 d">${num(c.consultas_30)}</td>
@@ -100,6 +104,9 @@ export async function abrirPanelVendedor($app, opciones) {
           <td data-l="Portal">${num(c.tutores_portal)} <span class="sutil">de ${num(c.tutores)}</span></td>
           <td data-l="Últimos 6 meses">${barras(c.consultas_mes || [])}</td>
           <td data-l="Última actividad">${fecha(c.ultima_actividad)}</td></tr>`; }).join('')}</tbody></table></div>
+      ${idas.length ? `<details class="tarjeta" id="v-idas" style="margin-top:12px"${verCaducadas ? ' open' : ''}><summary>Caducadas (${idas.length})</summary>
+        ${idas.map(c => `<div class="fila" style="margin-top:10px"><span class="crece"><b>${esc(c.nombre)}</b> <span class="sutil">${esc(c.ciudad || '')}${c.ciudad ? ' · ' : ''}sin acceso desde ${fecha(fuera.get(c.id))}</span></span>
+          <button class="btn chico sec" data-reactivar="${esc(c.id)}">Reactivar</button></div>`).join('')}</details>` : ''}
       <section id="v-opiniones">${panelOpiniones()}</section>
       <p class="sutil" style="margin-top:14px">Este panel muestra solo cantidades y fechas. Las fichas, los tutores y los datos clínicos de cada clínica no son visibles para el vendedor.</p>
     </div>`;
@@ -116,6 +123,8 @@ export async function abrirPanelVendedor($app, opciones) {
     const buscar = $app.querySelector('#v-buscar');
     buscar.oninput = () => { filtro = buscar.value; const pos = buscar.selectionStart; pintar(); const b = $app.querySelector('#v-buscar'); b.focus(); b.setSelectionRange(pos, pos); };
     $app.querySelector('#v-orden').onchange = e => { orden = e.target.value; pintar(); };
+    $app.querySelector('#v-idas')?.addEventListener('toggle', e => { verCaducadas = e.target.open; });
+    $app.querySelectorAll('[data-caducar], [data-reactivar]').forEach(b => b.onclick = () => dialogoCaducar(m.clinicas.find(c => c.id === (b.dataset.caducar || b.dataset.reactivar)), !!b.dataset.caducar));
     $app.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => dialogoPlan(cl.find(c => c.id === b.dataset.plan)));
   };
 
@@ -129,6 +138,26 @@ export async function abrirPanelVendedor($app, opciones) {
   document.addEventListener('visibilitychange', alVolver);
   const auto = setInterval(() => { if (!$app.querySelector('.vendedor')) { clearInterval(auto); document.removeEventListener('visibilitychange', alVolver); return; }
     if (!document.querySelector('dialog[open]') && document.activeElement?.id !== 'v-buscar') recargar(); }, 120000);
+
+  // Quitar o devolver el acceso de todo el equipo de una clínica. No borra datos.
+  function dialogoCaducar(c, si) {
+    const d = document.createElement('dialog');
+    d.innerHTML = `<div class="contenido"><h2>¿${si ? 'Caducar' : 'Reactivar'} ${esc(c.nombre)}?</h2>
+      <p>${si ? 'Nadie de su equipo podrá entrar ni ver sus fichas, y la clínica saldrá de tu lista. Sus datos se conservan y puedes reactivarla cuando quieras.'
+        : `Su equipo podrá volver a entrar y verá sus datos como estaban. Su plan será ${esc(nombrePlan(c))}${c.plan_hasta ? `, con fecha ${fecha(c.plan_hasta)}` : ''}.`}</p>
+      <p class="sutil" id="v-err" role="alert"></p>
+      <div class="acciones"><button type="button" class="btn sec" data-cerrar autofocus>Cancelar</button><button type="button" class="btn${si ? ' peligro' : ''}" id="v-ok">Confirmar</button></div></div>`;
+    document.body.append(d); d.addEventListener('close', () => d.remove());
+    d.querySelector('[data-cerrar]').onclick = () => d.close();
+    d.querySelector('#v-ok').onclick = async e => {
+      e.target.disabled = true;
+      try { await opciones.caducar(c.id, si); }
+      catch (err) { e.target.disabled = false; d.querySelector('#v-err').textContent = 'No se pudo guardar: ' + (err.message || err); return; }
+      caducadas = [...caducadas.filter(x => x.clinica_id !== c.id), ...(si ? [{ clinica_id: c.id, desde: new Date().toISOString() }] : [])];
+      d.close(); pintar();
+    };
+    d.showModal();
+  }
 
   function dialogoPlan(c) {
     const d = document.createElement('dialog');

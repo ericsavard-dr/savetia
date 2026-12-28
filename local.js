@@ -28,7 +28,7 @@ function abrir(nombre) {
 }
 const prom = req => new Promise((ok, mal) => { req.onsuccess = () => ok(req.result); req.onerror = () => mal(req.error); });
 
-export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
+export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } = {}) {
   const idb = await abrir('app-vet-' + usuarioId);
   const tx = (stores, modo = 'readonly') => idb.transaction(stores, modo);
   const todos = t => prom(tx(t).objectStore(t).getAll());
@@ -159,7 +159,10 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
     sincronizando = (async () => {
       avisarEstado();
       let nuevos = 0;
-      try { await subir(); nuevos = await bajar(); ultimo = new Date().toISOString(); await meta.set('ultima_sync', ultimo); return true; }
+      try {
+        // Si la clínica caducó no se sube ni se baja nada: lo pendiente queda guardado en este equipo.
+        if (permitido && !(await permitido())) { oyentes.forEach(f => f({ caducada: true })); return false; }
+        await subir(); nuevos = await bajar(); ultimo = new Date().toISOString(); await meta.set('ultima_sync', ultimo); return true; }
       catch (e) { console.warn('Sincronización pendiente:', e.message || e); return false; }
       finally { sincronizando = null; await avisarEstado(); if (nuevos) oyentes.forEach(f => f({ cambio: true })); }
     })();

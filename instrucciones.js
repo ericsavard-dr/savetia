@@ -136,7 +136,10 @@ const VENDEDOR = [
     '<b>Opiniones de la prueba</b>, al final del panel: qué respondió cada persona. Puedes descargarlas en una planilla.',
     '<b>Guardar</b>: se activa al instante. <b>Prueba completa</b>: todas las funciones por 30 días, hasta 2 veterinarios y 20 pacientes, sin cobro. <b>Prueba piloto</b>: lo mismo con hasta 150 pacientes, para un máximo de 5 clínicas a la vez.'),
   T('Seguridad',
-    'Usa esta cuenta solo para el panel y no compartas su contraseña.')
+    'Usa esta cuenta solo para el panel y no compartas su contraseña.'),
+  T('Caducar o reactivar una clínica',
+    '<b>Caducar</b> quita el acceso a todo su equipo y la saca de tu lista. No borra sus datos.',
+    'Para devolverle el acceso, abre <b>Caducadas</b>, debajo de la lista, y toca <b>Reactivar</b>.')
 ];
 
 export function temasDe(nivel) {
