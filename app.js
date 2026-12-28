@@ -209,18 +209,26 @@ async function entrar(usuario) {
       irClinica: yo?.clinica_id ? () => { sessionStorage.setItem('ver-clinica', '1'); entrar(usuario); } : null
     });
   }
+  if (yo && !yo.clinica_id && navigator.onLine) {
+    // La copia de este equipo puede ser anterior a que la cuenta tuviera clínica: se confirma en la nube.
+    const { data: p } = await sb.from('perfiles').select('clinica_id').eq('id', usuario.id).maybeSingle();
+    if (p?.clinica_id) { await db.bajarTodo(); equipo = await db.perfiles(); yo = equipo.find(x => x.id === usuario.id) || yo; }
+  }
   if (yo && !yo.clinica_id) {
     // ¿Lo invitaron a una clínica? Si no, puede crear la suya.
     const { data: unida } = await sb.rpc('aceptar_invitacion');
     if (!unida) {
       const { data: tutor } = await sb.rpc('soy_tutor');
-      if (tutor) pedirManual();
-      if (tutor) return abrirPortalTutor(async () => (await sb.rpc('mi_historial')).data || [], () => sb.auth.signOut().then(() => location.reload()),
+      // Quien se registró como veterinaria crea su clínica, aunque su correo también esté en la ficha de una mascota.
+      const portalTutor = () => { pedirManual(); return abrirPortalTutor(async () => (await sb.rpc('mi_historial')).data || [], () => sb.auth.signOut().then(() => location.reload()),
         async (mensajes, paciente_id) => { const { data, error } = await sb.functions.invoke('bianca', { body: { mensajes, paciente_id } }); if (error || !data?.texto) throw error || new Error('sin respuesta'); return data.texto; },
         async p => { const { error } = await sb.rpc('actualizar_mis_datos', { p }); if (error) throw error; },
         { pedirHora: async x => { const { error } = await sb.rpc('pedir_hora', { p_paciente: x.paciente_id, p_dia: x.dia, p_franja: x.franja, p_servicio: x.servicio, p_motivo: x.motivo }); if (error) throw error; },
-          responderPresupuesto: async (id, acepta, nombre) => { const { error } = await sb.rpc('responder_presupuesto', { p_id: id, p_acepta: acepta, p_nombre: nombre }); if (error) throw error; } });
-      return usuario.user_metadata?.tipo === 'tutor' ? pantallaTutorSinFicha(usuario) : pantallaCrearClinica(usuario);
+          responderPresupuesto: async (id, acepta, nombre) => { const { error } = await sb.rpc('responder_presupuesto', { p_id: id, p_acepta: acepta, p_nombre: nombre }); if (error) throw error; },
+          soyVeterinaria: () => pantallaCrearClinica(usuario, portalTutor) }); };
+      const tipo = usuario.user_metadata?.tipo;
+      if (tutor && tipo !== 'veterinaria') return portalTutor();
+      return tipo === 'tutor' ? pantallaTutorSinFicha(usuario) : pantallaCrearClinica(usuario, tutor ? portalTutor : null);
     }
     await db.sincronizar();
     equipo = await db.perfiles(); yo = equipo.find(p => p.id === usuario.id);
@@ -294,11 +302,11 @@ function pantallaTutorSinFicha(usuario) {
   document.getElementById('soy-vet').onclick = e => { e.preventDefault(); pantallaCrearClinica(usuario); };
 }
 
-function pantallaCrearClinica(usuario) {
+function pantallaCrearClinica(usuario, verMascota = null) {
   $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <h1>Registra tu clínica</h1>
     <p class="sutil">Tu cuenta (${esc(usuario.email)}) aún no pertenece a ninguna clínica. Si te invitaron, pide que usen este mismo correo. Si no, crea la tuya: quedarás como administrador.</p>
-    <p class="sutil"><b>¿Eres tutor de una mascota?</b> Pide a tu veterinaria que registre este correo en la ficha de tu mascota y vuelve a entrar para ver su historial.</p>
+    <p class="sutil"><b>¿Eres tutor de una mascota?</b> ${verMascota ? '<a href="#" id="ver-mascota">Ver el historial de mi mascota</a>' : 'Pide a tu veterinaria que registre este correo en la ficha de tu mascota y vuelve a entrar para ver su historial.'}</p>
     <form id="f-clinica">
       <label>Nombre de la clínica<input name="nombre" required></label>
       <label>Ciudad<input name="ciudad"></label>
@@ -309,6 +317,7 @@ function pantallaCrearClinica(usuario) {
       <a href="#" id="salir" class="sutil">Cerrar sesión</a>
     </form></div></div>`;
   document.getElementById('salir').onclick = e => { e.preventDefault(); sb.auth.signOut(); };
+  document.getElementById('ver-mascota')?.addEventListener('click', e => { e.preventDefault(); verMascota(); });
   const f = document.getElementById('f-clinica');
   f.onsubmit = async e => {
     e.preventDefault(); const v = datosForm(f);
@@ -316,8 +325,10 @@ function pantallaCrearClinica(usuario) {
       const { error: e1 } = await sb.auth.updateUser({ data: aceptacion('encargo') });
       if (e1) { document.getElementById('msg').textContent = 'No se pudo registrar tu aceptación. Inténtalo de nuevo.'; return; }
     }
+    const b = f.querySelector('.btn'); b.disabled = true;
     const { error } = await sb.rpc('crear_clinica', { p_nombre: v.nombre, p_ciudad: v.ciudad, p_telefono: v.telefono });
-    if (error) { document.getElementById('msg').textContent = error.message; return; }
+    // Si la clínica ya se había creado (por ejemplo, se cortó la conexión justo después), se entra a ella.
+    if (error && !/ya pertenece/i.test(error.message)) { b.disabled = false; document.getElementById('msg').textContent = error.message; return; }
     entrar(usuario);
   };
 }
@@ -1811,10 +1822,11 @@ async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos 
         : `<div class="hito doc tarjeta fila"><span class="crece"><b>${esc(fechaCorta(h.d.fecha))} · ${h.d.tipo === 'receta' ? 'Receta' : 'Orden de exámenes'} N° ${esc(h.d.folio)}</b>
             ${h.d.anulado ? ' <span class="chip cancelada">Anulada</span>' : ''}<br><span class="sutil">${esc(resumenDoc(h.d))}</span></span>
             <button class="btn chico sec" data-doc="${i}">Descargar PDF</button></div>`).join('')}</div>` : '<p class="vacio">Aún no hay registros.</p>'}
-      <p class="sutil" style="text-align:center;margin-top:24px"><a href="#" id="p-instalar">Instalar la app en este equipo</a> · ${ENLACE_AVISOS}</p>
+      <p class="sutil" style="text-align:center;margin-top:24px"><a href="#" id="p-instalar">Instalar la app en este equipo</a> · ${ENLACE_AVISOS}${acc.soyVeterinaria ? ' · <a href="#" id="p-vet">Trabajo en una veterinaria</a>' : ''}</p>
     </div>`;
     document.getElementById('p-instalar').onclick = e => { e.preventDefault(); dialogoInstalar(); };
     document.getElementById('salir').onclick = salir;
+    document.getElementById('p-vet')?.addEventListener('click', e => { e.preventDefault(); acc.soyVeterinaria(); });
     document.getElementById('ayuda-tutor').onclick = () => dialogo(`<h2>Cómo usar tu portal</h2>${htmlInstrucciones('tutor')}<div class="acciones"><button class="btn" data-cerrar>Entendido</button></div>`);
     const bMis = document.getElementById('mis-datos');
     if (bMis) bMis.onclick = () => dialogoMisDatos(datos, async payload => { await guardarDatos(payload); datos = await cargar(); pintar(); });

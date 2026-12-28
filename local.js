@@ -178,6 +178,8 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
   return {
     demo: false, local: true,
     tieneDatos: async () => !!(await meta.get('marcas')),
+    // Vuelve a bajar todo, aunque ya haya una copia: se usa cuando la cuenta cambia de clínica.
+    async bajarTodo() { if (sincronizando) await sincronizando; await meta.set('marcas', null); return sincronizar(); },
     async pendientes() { return (await cola.todas()).length + errores.filter(x => x.op).length; },
     cerrar() { idb.close(); },
     sincronizar, estado, alCambiar: f => { oyentes.add(f); return () => oyentes.delete(f); },
