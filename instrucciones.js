@@ -134,7 +134,7 @@ const VENDEDOR = [
     'La clínica te escribe desde <b>Quiero el plan</b> con el plan, el período y el total.',
     'Confirma el pago. Toca el plan de la clínica, elige plan y período pagado: la fecha se calcula sola.',
     '<b>Opiniones de la prueba</b>, al final del panel: qué respondió cada persona. Puedes descargarlas en una planilla.',
-    '<b>Guardar</b>: se activa al instante. <b>Prueba completa</b>: todas las funciones por 30 días, hasta 2 veterinarios y 20 pacientes, sin cobro.'),
+    '<b>Guardar</b>: se activa al instante. <b>Prueba completa</b>: todas las funciones por 30 días, hasta 2 veterinarios y 20 pacientes, sin cobro. <b>Prueba piloto</b>: lo mismo con hasta 150 pacientes, para un máximo de 5 clínicas a la vez.'),
   T('Seguridad',
     'Usa esta cuenta solo para el panel y no compartas su contraseña.')
 ];
