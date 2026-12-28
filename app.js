@@ -146,7 +146,7 @@ const admin = crearAdmin({ get db() { return db; }, get yo() { return yo; }, get
 const cobros = crearCobros({ get db() { return db; }, get yo() { return yo; }, get clinica() { return clinica; },
   esc, dialogo, avisar, intentar, datosForm, fechaISO, fechaCorta, opciones, numeroWA, mostrar: () => mostrar(), refrescar: () => refrescarDatos() });
 gestion.usarCobros(cobros);
-const ENLACE_AVISOS = '<a href="avisos.html" target="_blank" rel="noopener">Avisos legales y privacidad</a>';
+const ENLACE_AVISOS = '<a href="avisos.html" target="_blank" rel="noopener">Términos y privacidad</a>';
 // Casilla de aceptación: solo aparece cuando VERSION_LEGAL tiene una versión publicada (config.js).
 const casillaLegal = html => VERSION_LEGAL ? `<label class="check"><input type="checkbox" name="acepto" required> <span>${html}</span></label>` : '';
 const enlaceLegal = (id, texto) => `<a href="avisos.html#${id}" target="_blank" rel="noopener">${texto}</a>`;
@@ -491,7 +491,7 @@ function pantallaLogin(mensaje = '') {
       <a href="#" id="olvide" class="sutil">Olvidé mi contraseña</a>
       <a href="#" id="registro" class="sutil">¿Primera vez? Crear una cuenta</a>
       <a href="#" id="ver-instalar" class="sutil">Cómo instalar la app</a>
-      <a href="avisos.html" target="_blank" rel="noopener" class="sutil">Avisos legales y privacidad</a>
+      <a href="avisos.html" target="_blank" rel="noopener" class="sutil">Términos y privacidad</a>
     </form></div></div>`;
   document.getElementById('ver-instalar').onclick = e => { e.preventDefault(); dialogoInstalar(); };
   const f = document.getElementById('f-login'), msg = document.getElementById('msg');
