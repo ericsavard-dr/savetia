@@ -380,6 +380,17 @@ export function demo() {
       guardar('documentos', { id, enviado_a: para, enviado_en: new Date().toISOString() });
       return { ok: true, para, simulado: true };
     },
+    async eliminarFicha(pid, conTutor) {
+      const p = bd.pacientes.find(x => x.id === pid), dep = f => f.paciente_id === pid || (conTutor && p?.tutor_id && f.tutor_id === p.tutor_id);
+      auditar('pacientes', 'borrar', p);
+      for (const t of Object.keys(bd)) if (Array.isArray(bd[t]) && !['pacientes', 'auditoria'].includes(t)) {
+        if (t === 'cuentas' || t === 'movimientos') bd[t].filter(dep).forEach(f => Object.assign(f, { paciente_id: null }, t === 'cuentas' ? { tutor_id: null, cliente: 'Ficha eliminada' } : {}));
+        else bd[t] = bd[t].filter(f => !dep(f));
+      }
+      bd.pacientes = bd.pacientes.filter(x => x.id !== pid);
+      if (conTutor) bd.tutores = bd.tutores.filter(x => x.id !== p.tutor_id);
+      grabar();
+    },
     async borrar(tabla, id) { const x = (bd[tabla] || []).find(y => y.id === id); if (x) auditar(tabla, 'borrar', x); bd[tabla] = (bd[tabla] || []).filter(y => y.id !== id); grabar(); },
     async auditoria(desde) { return copia((bd.auditoria || []).filter(a => a.en >= desde)); },
     async filas(tabla) { return copia(bd[tabla] || []); },

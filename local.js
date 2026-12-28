@@ -261,6 +261,24 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64 } = {}) {
       const enviado = (await cola.todas()).every(o => !(o.op === 'enviar' && o.id === id));
       return { ok: true, para, enCola: !enviado };
     },
+    // Elimina un paciente con sus registros (supabase/eliminar-ficha.sql). Se hace en la nube, todo o nada, y luego en este equipo.
+    async eliminarFicha(pid, conTutor) {
+      if (!navigator.onLine) throw new Error('necesitas internet para eliminar un paciente');
+      await sincronizar();
+      const p = await uno('pacientes', pid), dep = f => f.paciente_id === pid || (conTutor && p?.tutor_id && f.tutor_id === p.tutor_id);
+      const esperando = [...await cola.todas(), ...errores.map(x => x.op).filter(Boolean)];
+      if (esperando.some(o => o.id === pid || (conTutor && o.id === p?.tutor_id) || (o.fila && dep(o.fila)))) throw new Error('hay cambios de este paciente sin subir. Inténtalo cuando la app diga «Al día»');
+      const { error } = await sb.rpc('eliminar_ficha', { p_paciente: pid, p_con_tutor: !!conTutor });
+      if (error) throw new Error(error.code === 'PGRST202' ? 'esta opción todavía no está activada en el servidor' : error.message);
+      for (const t of TABLAS) {
+        const filas = (await todos(t)).filter(dep);
+        if (t === 'cuentas') await poner(t, filas.map(c => ({ ...c, paciente_id: null, tutor_id: null, cliente: 'Ficha eliminada' })));
+        else if (t === 'movimientos') await poner(t, filas.map(m => ({ ...m, paciente_id: null })));
+        else if (t !== 'pacientes') for (const f of filas) await quitar(t, f.id);
+      }
+      await quitar('pacientes', pid); if (conTutor && p?.tutor_id) await quitar('tutores', p.tutor_id);
+      pronto();
+    },
     async borrar(tabla, id) { await quitar(tabla, id); await cola.agregar({ op: 'borrar', tabla, id }); pronto(); },
     async filas(tabla) { return todos(tabla); },
     guardarFila: (tabla, fila, base) => tabla === 'cuentas' ? guardarCuenta(fila, base) : guardar(tabla, fila),

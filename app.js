@@ -1181,6 +1181,34 @@ function dialogoTutor(t) {
   });
 }
 
+// Eliminar un paciente. Muestra qué se borra antes de confirmar. El tutor se elimina solo si no tiene otras mascotas.
+async function dialogoEliminar(p) {
+  const t = p.tutor, filas = nombre => db.filas(nombre).catch(() => []);
+  const TABLAS_FICHA = [['consultas', 'consulta', 'consultas'], ['vacunas', 'vacuna o antiparasitario', 'vacunas y antiparasitarios'], ['documentos', 'receta u orden', 'recetas y órdenes'], ['citas', 'cita', 'citas'],
+    ['examenes', 'examen', 'exámenes'], ['hospitalizaciones', 'hospitalización', 'hospitalizaciones'], ['cirugias', 'cirugía', 'cirugías'], ['presupuestos', 'presupuesto', 'presupuestos'], ['peluqueria', 'hora de peluquería', 'horas de peluquería'], ['solicitudes', 'solicitud de hora', 'solicitudes de hora']];
+  const [otras, cuentas, ...listas] = await Promise.all([t ? db.pacientesDeTutor(t.id) : [], filas('cuentas'), ...TABLAS_FICHA.map(([k]) => filas(k))]);
+  const hermanos = otras.filter(x => x.id !== p.id), solo = t && !hermanos.length;
+  const cuenta = listas.map((l, i) => { const n = l.filter(x => x.paciente_id === p.id).length; return n ? `${n} ${TABLAS_FICHA[i][n === 1 ? 1 : 2]}` : ''; }).filter(Boolean);
+  const suyas = cuentas.filter(c => c.paciente_id === p.id && c.estado !== 'anulada'), debe = suyas.reduce((s, c) => s + Math.max(0, (Number(c.total) || 0) - (Number(c.pagado) || 0)), 0);
+  const recetas = listas[2].some(x => x.paciente_id === p.id);
+  dialogo(`<h2>¿Eliminar a ${esc(p.nombre)}?</h2>
+    <p>${cuenta.length ? `Se borrará su ficha con ${cuenta.join(', ')}.` : 'Se borrará su ficha. No tiene otros registros.'} <b>No se puede deshacer.</b></p>
+    ${recetas ? '<p>Sus recetas y órdenes ya no se podrán verificar con el código QR. Si las necesitas, descarga antes los PDF.</p>' : ''}
+    ${suyas.length ? `<p>Sus cobros se conservan en Caja como «Ficha eliminada».${debe ? ` <b>Tiene ${pesos(debe)} por pagar.</b>` : ''}</p>` : ''}
+    ${hermanos.length ? `<p>${esc(t.nombre)} se mantiene, porque también es tutor de ${hermanos.map(x => esc(x.nombre)).join(', ')}.</p>` : ''}
+    <form id="f-eli">${solo ? `<label class="check"><input type="checkbox" name="tutor" checked> Eliminar también a su tutor, ${esc(t.nombre)}</label>` : ''}
+      <div class="acciones" style="margin-top:14px"><button type="button" class="btn sec" data-cerrar autofocus>Cancelar</button><button class="btn peligro">Confirmar</button></div></form>`, d => {
+    const f = d.querySelector('#f-eli');
+    f.onsubmit = async e => {
+      e.preventDefault(); const b = f.querySelector('.peligro'); b.disabled = true; b.textContent = 'Eliminando…';
+      try { await db.eliminarFicha(p.id, !!f.tutor?.checked); }
+      catch (err) { b.disabled = false; b.textContent = 'Confirmar'; avisar('No se eliminó: ' + (err.message || err), true); return; }
+      Object.keys(localStorage).filter(k => k.startsWith(`${PREF_BORRADOR}${yo.id}:${p.id}:`)).forEach(k => localStorage.removeItem(k));
+      d.close(); avisar('Paciente eliminado'); location.hash = '#/pacientes';
+    };
+  });
+}
+
 async function vistaPaciente(el, r) {
   const p = await db.paciente(r.id);
   const [consultas, vacunas, citas, hermanos, documentos] = await Promise.all([
@@ -1192,7 +1220,7 @@ async function vistaPaciente(el, r) {
   const pestana = r.params.get('t') || 'consultas';
   const dato = (k, v) => v ? `<div><span>${k}</span>${esc(v)}</div>` : '';
   el.innerHTML = `<div class="cabecera"><h1>${esc(p.nombre)} <span class="chip">${esc(p.especie)}</span>${p.fallecido ? ' <span class="chip cancelada">Fallecido</span>' : ''}</h1>
-      <div class="fila"><button class="btn sec" id="editar">Editar</button><button class="btn sec" id="cobrar">Cuenta<span id="saldo-pac"></span></button><button class="btn sec" id="presupuesto">Presupuesto</button><button class="btn" id="agendar">Agendar cita</button></div></div>
+      <div class="fila">${yo.rol === 'admin' ? '<button class="btn peligro" id="eliminar">Eliminar</button>' : ''}<button class="btn sec" id="editar">Editar</button><button class="btn sec" id="cobrar">Cuenta<span id="saldo-pac"></span></button><button class="btn sec" id="presupuesto">Presupuesto</button><button class="btn" id="agendar">Agendar cita</button></div></div>
     <div class="tarjeta"><div class="ficha-datos">
       ${dato('Raza', p.raza)}${dato('Sexo', p.sexo ? p.sexo + (p.esterilizado ? ' (esterilizado)' : '') : '')}
       ${dato('Edad', p.nacimiento ? `${edad(p.nacimiento)} · ${fechaCorta(p.nacimiento)}` : '')}${dato('Color', p.color)}${dato('Microchip', p.chip)}
@@ -1286,6 +1314,7 @@ async function vistaPaciente(el, r) {
   el.querySelectorAll('.pestanas button').forEach(b => b.onclick = () => pintar(b.dataset.t));
   pintar(pestana);
   el.querySelector('#editar').onclick = () => dialogoPaciente(p);
+  el.querySelector('#eliminar')?.addEventListener('click', () => dialogoEliminar(p));
   el.querySelector('#cobrar').onclick = async () => incluye(plan(), 'caja') ? gestion.dialogoCuenta(await gestion.cuentaDe(p), { paciente: p }) : dialogoPlan('caja', 'La cuenta y los cobros');
   el.querySelector('#presupuesto').onclick = () => incluye(plan(), 'clientes') ? clientes.dialogoPresupuesto(null, p) : dialogoPlan('clientes', 'Los presupuestos');
   if (incluye(plan(), 'caja')) gestion.saldoPaciente(p.id).then(n => { if (n > 0) el.querySelector('#saldo-pac').innerHTML = ` <span class="chip vencida">debe ${pesos(n)}</span>`; });
