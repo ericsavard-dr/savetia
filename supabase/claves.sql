@@ -10,6 +10,8 @@ create table if not exists privado.clave_anterior (
   en timestamptz not null default now()
 );
 create table if not exists privado.clave_intentos (usuario uuid not null references auth.users (id) on delete cascade, en timestamptz not null default now());
+alter table privado.clave_anterior enable row level security;   -- sin políticas: solo las funciones de abajo las usan
+alter table privado.clave_intentos enable row level security;
 create index if not exists clave_intentos_usuario on privado.clave_intentos (usuario, en);
 
 -- Al cambiar la contraseña por cualquier camino, recuerda la que se reemplaza. Si algo falla aquí, el cambio sigue igual.
