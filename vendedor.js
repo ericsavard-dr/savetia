@@ -6,7 +6,9 @@ import { htmlOpiniones, descargarOpiniones } from './opiniones.js';
 import { ORDEN as PLANES, PRUEBA_COMPLETA, PRUEBA_PILOTO, enPruebaCompleta, PERIODOS, precioMes, totalPeriodo } from './planes.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = n => Number(n || 0).toLocaleString('es-CL');
-const fecha = iso => iso ? new Date(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+// Las fechas sin hora (plan_hasta) se leen a mediodía: solas se toman en hora de Londres y en Chile caen el día anterior.
+const fecha = iso => iso ? new Date(/^\d{4}-\d\d-\d\d$/.test(iso) ? iso + 'T12:00' : iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const finDe = dia => new Date(dia + 'T23:59:59');   // el plan vale hasta el final de ese día
 const dias = iso => iso ? Math.floor((Date.now() - new Date(iso)) / 864e5) : Infinity;
 const MESES = () => Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5 + i); return d.toLocaleDateString('es-CL', { month: 'short' }).replace('.', ''); });
 
@@ -50,7 +52,7 @@ export async function abrirPanelVendedor($app, opciones) {
     const pagando = cl.filter(c => c.plan && c.plan !== 'Prueba' && !enPrueba(c));
     const ingreso = pagando.reduce((s, c) => s + precioMes(c.plan, 1), 0);
     const activas = cl.filter(c => salud(c)[0] === 'activa').length;
-    const porVencer = cl.filter(c => c.plan_hasta && (new Date(c.plan_hasta) - Date.now()) / 864e5 <= 15);
+    const porVencer = cl.filter(c => c.plan_hasta && (finDe(c.plan_hasta) - Date.now()) / 864e5 <= 15);
     const totalMes = MESES().map((_, i) => cl.reduce((s, c) => s + Number(c.consultas_mes?.[i] || 0), 0));
     let lista = cl.filter(c => !filtro || (c.nombre + ' ' + (c.ciudad || '') + ' ' + nombrePlan(c)).toLowerCase().includes(filtro.toLowerCase()));
     lista = [...lista].sort(orden === 'nombre' ? (a, b) => a.nombre.localeCompare(b.nombre)
@@ -78,7 +80,7 @@ export async function abrirPanelVendedor($app, opciones) {
           <div class="v-barras">${totalMes.map((v, i) => `<div><span class="v-valor">${num(v)}</span><i style="height:${Math.max(4, Math.round(v / Math.max(1, ...totalMes) * 100))}%"></i><span>${MESES()[i]}</span></div>`).join('')}</div></div>
         <div class="tarjeta v-alertas"><h2>Para hacer</h2>
           ${[...cl.filter(c => salud(c)[0] === 'inactiva').map(c => `<p><span class="chip cancelada">Sin uso</span> <b>${esc(c.nombre)}</b> no registra actividad hace ${dias(c.ultima_actividad) === Infinity ? 'mucho' : dias(c.ultima_actividad) + ' días'}. Llámalos para ayudarlos a partir.</p>`),
-             ...porVencer.map(c => `<p><span class="chip web">Plan</span> <b>${esc(c.nombre)}</b>: ${enPrueba(c) ? 'su prueba completa' : 'su plan ' + esc(c.plan)} ${new Date(c.plan_hasta) < Date.now() ? 'venció' : 'vence'} el ${fecha(c.plan_hasta)}.</p>`),
+             ...porVencer.map(c => `<p><span class="chip web">Plan</span> <b>${esc(c.nombre)}</b>: ${enPrueba(c) ? 'su prueba completa' : 'su plan ' + esc(c.plan)} ${finDe(c.plan_hasta) < Date.now() ? 'venció' : 'vence'} el ${fecha(c.plan_hasta)}.</p>`),
              ...cl.filter(c => !c.logo && salud(c)[0] !== 'inactiva').map(c => `<p><span class="chip">Logo</span> <b>${esc(c.nombre)}</b> aún no sube su logo: su administrador lo hace en Clínica.</p>`),
              ...cl.filter(c => (c.plan === 'Prueba' || enPrueba(c)) && salud(c)[0] === 'activa').map(c => `<p><span class="chip confirmada">Oportunidad</span> <b>${esc(c.nombre)}</b> usa la app en prueba: ${MOSTRAR_PLANES ? 'ofrécele un plan' : 'pídele su opinión'}.</p>`)]
             .slice(0, 7).join('') || '<p class="sutil">Todo en orden.</p>'}</div>
