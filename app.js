@@ -416,7 +416,7 @@ async function pintarCuentasRecordadas(f) {
 }
 
 // ===== Confirmación del correo =====
-// Veterinarias: código de 6 números que llega al correo. Tutores: un botón en el correo, sin código.
+// Veterinarias: código numérico que llega al correo; su largo (6 a 10) se elige en Supabase, así que aquí no se fija uno. Tutores: un botón en el correo, sin código.
 // La plantilla del correo (supabase/correo-confirmacion.html) elige cuál enviar según el "tipo" con que se creó la cuenta.
 // La espera se recuerda para no perder la pantalla al ir a buscar el correo.
 const CLAVE_ESPERA = 'savetia-confirmar';
@@ -430,7 +430,7 @@ function pantallaCodigo(correo, tipo = null) {
   $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <h1>${tutor ? 'Revisa tu correo' : 'Escribe tu código'}</h1>
     <p class="sutil">${tutor ? `Enviamos un mensaje a <b>${esc(correo)}</b>. Toca el botón <b>Entrar a SaVetia</b> que viene ahí. No necesitas código.`
-      : `Enviamos un código de 6 números a <b>${esc(correo)}</b>. Si no lo ves, revisa el spam. Si eres tutor de una mascota, tu correo trae un botón: tócalo y no necesitas código.`}</p>
+      : `Enviamos un código a <b>${esc(correo)}</b>. Si no lo ves, revisa el spam. Si eres tutor de una mascota, tu correo trae un botón: tócalo y no necesitas código.`}</p>
     <form id="f-codigo">
       ${tutor ? '' : `<label>Código<input name="codigo" class="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
       <button class="btn">Confirmar y entrar</button>`}
@@ -450,7 +450,7 @@ function pantallaCodigo(correo, tipo = null) {
   f.onsubmit = async e => {
     e.preventDefault(); if (tutor) return;
     const codigo = f.codigo.value.replace(/\D/g, '');
-    if (codigo.length !== 6) { msg.textContent = 'El código tiene 6 números.'; return; }
+    if (codigo.length < 6 || codigo.length > 10) { msg.textContent = 'Escribe todos los números del código que llegó a tu correo.'; return; }
     const b = f.querySelector('.btn'); b.disabled = true; msg.textContent = 'Revisando el código…';
     const { data, error } = await sb.auth.verifyOtp({ email: correo, token: codigo, type: 'email' });
     if (error) {
