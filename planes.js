@@ -63,6 +63,9 @@ export const vencido = clinica => !!(clinica?.plan && clinica.plan !== 'Prueba' 
 const num = n => Number(n).toLocaleString('es-CL');
 const escapar = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// WhatsApp de SaVetia con un mensaje ya escrito, o '' si no hay número en config.js.
+export const botonWhatsApp = texto => VENTAS_WHATSAPP ? `<a class="btn wa" href="https://wa.me/${String(VENTAS_WHATSAPP).replace(/\D/g, '')}?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener">WhatsApp</a>` : '';
+
 // Enlace para pedir un plan: WhatsApp o correo de ventas (config.js).
 export function enlacePedir(plan, clinica, meses = 1) {
   const per = PERIODOS.find(x => x.meses === meses) || PERIODOS[0];
@@ -109,6 +112,7 @@ export function pantallaBloqueada(modulo, actual, clinica, nombre = NOMBRE_MODUL
     <div class="tarjeta plan-aviso"><p><b>🔒 ${nombre || 'Esto'} ${vencido(clinica) ? `no ${/s$| y /.test(nombre || '') ? 'están disponibles' : 'está disponible'}: tu prueba terminó` : `se ${/s$| y /.test(nombre || '') ? 'abren' : 'abre'} al activar tu prueba completa`}.</b></p>
     <p class="sutil">${vencido(clinica) ? 'Tus datos se mantienen. Cuéntanos cómo te fue y escríbenos si quieres seguir.' : `Es sin compromiso, con todas las funciones por ${PRUEBA_COMPLETA.dias} días. Escríbenos para activarla.`}</p>
     <div class="fila"><a class="btn" href="mailto:${escapar(VENTAS_CORREO)}?subject=${encodeURIComponent((vencido(clinica) ? 'Seguir usando SaVetia: ' : 'Activar mi prueba: ') + (clinica?.nombre || ''))}">${vencido(clinica) ? 'Escribir a SaVetia' : 'Pedir la activación'}</a>
+      ${botonWhatsApp(`Hola, soy de ${clinica?.nombre || 'una clínica'} y quiero ${vencido(clinica) ? 'seguir usando' : 'activar mi prueba de'} SaVetia.`)}
       <a class="btn sec" href="#/opinion" data-cerrar>Dar mi opinión</a></div></div>`;
   return `<div class="cabecera"><h1>${nombre || 'Módulo'}</h1></div>
     <div class="tarjeta plan-aviso"><p><b>🔒 ${nombre || 'Esto'} ${/s$| y /.test(nombre || '') ? 'vienen' : 'viene'} en el plan ${necesario}.</b></p>
