@@ -497,3 +497,15 @@ input.codigo{font-size:26px;letter-spacing:.3em;text-align:center}
 .medidor[data-nivel="1"] i:nth-child(-n+1),.medidor[data-nivel="2"] i:nth-child(-n+2){background:var(--mal)}
 .medidor[data-nivel="3"] i:nth-child(-n+3){background:var(--ambar)}
 .medidor[data-nivel="4"] i:nth-child(-n+4),.medidor[data-nivel="5"] i{background:var(--ok)}
+
+/* Viaje (SAG) */
+.viaje-lista,.viaje-pasos{margin:0 0 12px;padding:0;display:grid;gap:8px}
+.viaje-lista{list-style:none}.viaje-pasos{padding-left:22px}
+.viaje-lista li{display:flex;gap:10px;align-items:flex-start}
+.viaje-lista i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;background:#e3f5ea;color:var(--ok)}
+.viaje-lista .falta i{background:#fde8e6;color:var(--mal)}.viaje-lista .ojo i{background:#fbf0dc;color:#8a5a12}
+.viaje-lista b{display:block}.viaje-lista small{font-weight:600;color:var(--gris)}
+.viaje-cert{display:grid;gap:10px}
+.viaje-cert details{border:1px solid var(--borde);border-radius:var(--radio);padding:10px 12px}
+.viaje-cert summary{font-weight:700;cursor:pointer}.viaje-cert details[open] summary{margin-bottom:10px}
+.viaje-cert h3{margin:6px 0 0}.viaje-cert fieldset{border:1px solid var(--borde);border-radius:9px;margin:0}

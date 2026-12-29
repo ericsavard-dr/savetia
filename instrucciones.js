@@ -62,6 +62,7 @@ const RECETAS = T('Recetas y órdenes',
 const VACUNAS = T('Vacunas, carnet y exámenes',
   'Pestaña <b>Vacunas y antiparasitarios</b>: registra lo aplicado y la próxima dosis. El tutor recibe el recordatorio.',
   '<b>Carnet</b> descarga el carnet de vacunas en PDF.',
+  'Pestaña <b>Viaje (SAG)</b>: qué se pide para salir o entrar a Chile, qué falta en la ficha y el certificado de salud para firmar.',
   'Pestaña <b>Exámenes</b>: adjunta resultados y marca si el tutor puede verlos en su portal.');
 const HOSPITAL = T('Hospital y cirugías (plan Profesional)',
   '<b>Hospital</b>: internar, controles de signos vitales y alta.',

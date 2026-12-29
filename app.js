@@ -10,6 +10,7 @@ import { crearClientes, SERVICIOS_PORTAL, ESTADOS_PRES } from './clientes.js';
 import { crearAdmin } from './admin.js';
 import { crearOpiniones } from './opiniones.js';
 import { dialogoClave, htmlMedidor, activarMedidor, problemaClave, errorClave } from './clave.js';
+import { pintarViaje } from './viaje.js';
 import { mostrarPasos } from './primeros-pasos.js';
 import { crearCobros } from './cobros.js';
 import { montarBianca } from './bianca.js';
@@ -1283,7 +1284,7 @@ async function vistaPaciente(el, r) {
       ${hermanos.length > 1 ? `<p class="sutil" style="margin:8px 0 0">Otras mascotas: ${hermanos.filter(h => h.id !== p.id).map(h => `<a href="#/paciente/${h.id}">${esc(h.nombre)}</a>`).join(', ')}</p>` : ''}
       <button class="btn chico sec" id="otra" style="margin-top:8px">+ Otra mascota de este tutor</button></div>` : ''}
     <div class="pestanas">
-      ${[['consultas', `Consultas (${consultas.length})`], ['vacunas', `Vacunas y antiparasitarios (${vacunas.length})`], ['documentos', `Recetas y órdenes (${documentos.length})`], ['examenes', 'Exámenes'], ['hospital', 'Hospital y cirugías'], ['clientes', 'Presupuestos y peluquería'], ['citas', `Citas (${citas.length})`]]
+      ${[['consultas', `Consultas (${consultas.length})`], ['vacunas', `Vacunas y antiparasitarios (${vacunas.length})`], ['documentos', `Recetas y órdenes (${documentos.length})`], ['examenes', 'Exámenes'], ['hospital', 'Hospital y cirugías'], ['clientes', 'Presupuestos y peluquería'], ['citas', `Citas (${citas.length})`], ['viaje', 'Viaje (SAG)']]
         .map(([k, txt]) => `<button data-t="${k}" class="${k === pestana ? 'activo' : ''}">${txt}${incluye(plan(), k) ? '' : ' 🔒'}</button>`).join('')}
     </div><div id="pest"></div>`;
   const pest = el.querySelector('#pest');
@@ -1339,6 +1340,10 @@ async function vistaPaciente(el, r) {
         e.target.disabled = false;
       });
       pest.querySelectorAll('[data-v]').forEach(b => b.onclick = () => dialogoVacuna(vacunas.find(v => v.id === b.dataset.v)));
+    } else if (k === 'viaje') {
+      const clave = `${PREF_BORRADOR}${yo.id}:${p.id}:viaje`;
+      pintarViaje(pest, { paciente: p, tutor: t || {}, vacunas, peso: consultas.find(c => c.peso_kg)?.peso_kg, vet: yo, clinica, hoy, puedeFirmar, esc, fechaCorta, dialogo, avisar,
+        guardado: { leer: () => { try { return JSON.parse(localStorage.getItem(clave)) || {}; } catch { return {}; } }, guardar: x => { try { localStorage.setItem(clave, JSON.stringify(x)); } catch { /* sin espacio */ } } } });
     } else if (!incluye(plan(), k)) {
       pest.innerHTML = pantallaBloqueada(k, plan(), clinica, k === 'hospital' ? 'Hospital y cirugías' : 'Presupuestos y peluquería', puedePagar).replace(/<div class="cabecera">.*?<\/div>/, '');
       activarPeriodos(pest, plan(), MODULO[k], clinica);
