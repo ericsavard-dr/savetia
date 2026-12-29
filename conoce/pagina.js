@@ -42,6 +42,26 @@
   });
 }
 
+// Pestañas del costado: se levanta la de la sección que está a la vista.
+{
+  const lomos = [...document.querySelectorAll('.lomos a')], metas = lomos.map(a => document.querySelector(a.hash));
+  let actual = lomos[0], espera = false;
+  const marcar = () => {
+    espera = false;
+    const linea = innerHeight * .4, fin = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+    let i = fin ? metas.length - 1 : 0;
+    if (!fin) metas.forEach((m, k) => { if (m.getBoundingClientRect().top <= linea) i = k; });
+    if (lomos[i] === actual) return;
+    actual.removeAttribute('aria-current');
+    actual = lomos[i];
+    actual.setAttribute('aria-current', 'true');
+  };
+  const pedir = () => { if (!espera) { espera = true; requestAnimationFrame(marcar); } };
+  addEventListener('scroll', pedir, { passive: true });
+  addEventListener('resize', pedir);
+  marcar();
+}
+
 // Celulares de muestra: recorren pantallas reales de la app solo mientras están a la vista.
 // Cada paso es [imagen, x, y] con el punto que se toca (en %), o [imagen, 'baja'] si la pantalla se desplaza.
 {
@@ -53,6 +73,7 @@
     caja: [['caja-1', 36, 52], ['caja-2', 'baja'], ['caja-3', 67, 93], ['caja-4']],
     inventario: [['inventario-1', 90, 50], ['inventario-2']],
     panel: [['panel-2', 'baja'], ['panel-3']],
+    viaje: [['viaje-1', 'baja'], ['viaje-2', 33, 79], ['viaje-3']],
     portal: [['portal-1', 75, 49], ['portal-2', 73, 76], ['portal-3', 67, 95], ['portal-4']],
   };
   const RED = [['Sin conexión · trabajando con la copia local'], ['Sin conexión · 3 cambios por subir'], ['Al día · 11:10', true]];

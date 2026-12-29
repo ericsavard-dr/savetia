@@ -182,3 +182,36 @@ footer{background:#fff;border-top:1px solid var(--linea);color:var(--gris);paddi
 .mas a:hover b{text-decoration:underline;text-underline-offset:5px}
 @media(max-width:900px){.guia-inicio{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.guia>p,.guia li{font-size:17px}.guia td,.guia th{font-size:15px;padding-right:10px}}
+
+/* Pestañas del costado derecho, como los separadores de una carpeta. */
+.lomos{position:fixed;right:0;top:66px;bottom:0;z-index:4;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:4px;pointer-events:none}
+.lomos a{pointer-events:auto;display:flex;align-items:center;justify-content:center;width:50px;padding:11px 16px 11px 0;border:1px solid var(--linea);border-right:0;border-radius:10px 0 0 10px;background:#fff;color:var(--petroleo);font-size:13px;font-weight:650;line-height:1;text-decoration:none;translate:16px 0;transition:translate .35s cubic-bezier(.3,.7,.2,1),background .25s,color .25s,box-shadow .25s}
+.lomos span{writing-mode:vertical-rl;white-space:nowrap}
+.lomos a:hover{translate:8px 0;background:var(--agua)}
+.lomos a[aria-current]{translate:0 0;background:var(--petroleo);border-color:var(--petroleo);color:#fff;box-shadow:-6px 6px 18px #0f334640}
+.lomos a:focus-visible{translate:0 0;outline-offset:-3px}
+@media(max-height:800px){.lomos a{font-size:12px;padding-block:8px}.lomos{gap:3px}}
+@media(max-width:1000px){
+  main:has(>.hero) section{padding-right:max(var(--lado),38px)}
+  .lomos a{width:32px;padding:8px 8px 8px 0;font-size:11.5px;translate:8px 0;border-radius:8px 0 0 8px}
+  .lomos a:hover{translate:4px 0}
+  .lomos{gap:3px}
+}
+/* En pantallas bajas solo la pestaña actual muestra su nombre. */
+@media(max-height:640px){.lomos a:not([aria-current]){min-height:26px;padding-block:0;flex:0 1 30px}.lomos a:not([aria-current]) span{opacity:0;height:0}}
+@media(prefers-reduced-motion:reduce){.lomos a{transition:none}}
+@media print{.lomos{display:none}}
+
+.brochure{background:#eaf3f699;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:clamp(32px,5vw,72px);align-items:center}
+.brochure-texto{display:grid;gap:20px}
+.brochure .nota{font-size:15px;color:var(--gris)}
+.hojas{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.hojas a{display:block;border-radius:6px;overflow:hidden;background:#fff;box-shadow:0 10px 26px #0f33462e;transition:translate .3s cubic-bezier(.3,.7,.2,1)}
+.hojas a:hover{translate:0 -8px}
+@media(max-width:1100px){.brochure{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.hojas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){.barra{gap:18px}.barra nav{gap:15px;font-size:15px;white-space:nowrap}}
+@media(max-height:760px){.lomos a{padding-block:6px;font-size:11.5px}.lomos{gap:2px}}
+.lomos span{transition:translate .35s cubic-bezier(.3,.7,.2,1)}
+.lomos a[aria-current] span{translate:8px 0}
+@media(max-width:1000px){.lomos a[aria-current] span{translate:4px 0}}

@@ -27,9 +27,11 @@
 <div class="marca-agua" aria-hidden="true"><img src="img/marca-agua.svg" alt="" width="724" height="680"></div>
 <header class="barra">
   <a class="marca" href="#inicio"><img src="img/savetia-icono.svg" alt="" width="40" height="40"><span class="marca-nombre">SaVetia</span><span class="marca-rubro">Software Veterinario</span></a>
-  <nav aria-label="Secciones"><a href="#un-registro">Cómo funciona</a><a href="#portal">Portal del tutor</a><a href="#incluye">Funciones</a><a href="#preguntas">Preguntas</a></nav>
+  <nav aria-label="Secciones"><a href="#un-registro">Cómo funciona</a><a href="#portal">Portal del tutor</a><a href="#incluye">Funciones</a><a href="#brochure">Brochure</a><a href="#preguntas">Preguntas</a></nav>
   <a class="btn" href="https://ericsavard-dr.github.io/savetia/">Entrar<span class="solo-ancho">&nbsp;a la app</span></a>
 </header>
+
+<nav class="lomos" aria-label="Sección actual"><a href="#inicio" aria-current="true"><span>Inicio</span></a><a href="#un-registro"><span>Cómo funciona</span></a><a href="#por-dentro"><span>Por dentro</span></a><a href="#portal"><span>Tutores</span></a><a href="#sin-internet"><span>Sin internet</span></a><a href="#incluye"><span>Funciones</span></a><a href="#brochure"><span>Brochure</span></a><a href="#empezar"><span>Empezar</span></a><a href="#preguntas"><span>Preguntas</span></a></nav>
 
 <main id="inicio">
 <section class="hero">
@@ -67,12 +69,14 @@
     <button role="tab" id="t-caja" aria-controls="p-caja" aria-selected="false" tabindex="-1">Caja</button>
     <button role="tab" id="t-inventario" aria-controls="p-inventario" aria-selected="false" tabindex="-1">Inventario</button>
     <button role="tab" id="t-panel" aria-controls="p-panel" aria-selected="false" tabindex="-1">Panel del dueño</button>
+    <button role="tab" id="t-viaje" aria-controls="p-viaje" aria-selected="false" tabindex="-1">Viajes</button>
   </div>
   <figure role="tabpanel" id="p-ficha" aria-labelledby="t-ficha"><figcaption>Consultas, vacunas, exámenes y recetas de cada paciente. Marcas lo que encuentras en un mapa del cuerpo y en el odontograma.</figcaption><div class="par"><img class="ancha" src="img/ficha.webp" width="1600" height="1000" alt="Ficha clínica de Luna"><div class="celu" data-demo="ficha"><div class="pantalla"><img src="img/cel/ficha-1.webp" width="640" height="1313" alt="Ficha de Luna en el celular: consulta, mapa del cuerpo y odontograma" loading="lazy"><i class="dedo"></i></div></div></div></figure>
   <figure role="tabpanel" id="p-hospital" aria-labelledby="t-hospital" hidden><figcaption>Quién está internado, qué tratamiento toca ahora y el último control de cada uno. Las cirugías llevan su consentimiento firmado.</figcaption><div class="par"><img class="ancha" loading="lazy" src="img/hospital.webp" width="1600" height="1000" alt="Pacientes hospitalizados y en UCI"><div class="celu" data-demo="hospital"><div class="pantalla"><img src="img/cel/hospital-1.webp" width="640" height="1313" alt="Hospital en el celular: se abre a Rocky y se marca un tratamiento" loading="lazy"><i class="dedo"></i></div></div></div></figure>
   <figure role="tabpanel" id="p-caja" aria-labelledby="t-caja" hidden><figcaption>Registras cada pago en efectivo, tarjeta o transferencia, ves quién quedó debiendo y cierras el día con todo sumado.</figcaption><div class="par"><img class="ancha" loading="lazy" src="img/caja.webp" width="1600" height="1000" alt="Cuentas abiertas en la caja"><div class="celu" data-demo="caja"><div class="pantalla"><img src="img/cel/caja-1.webp" width="640" height="1313" alt="Caja en el celular: se abre una cuenta y se registra el pago" loading="lazy"><i class="dedo"></i></div></div></div></figure>
   <figure role="tabpanel" id="p-inventario" aria-labelledby="t-inventario" hidden><figcaption>Stock por lote y fecha de vencimiento, con aviso cuando algo se está acabando o está por vencer.</figcaption><div class="par"><img class="ancha" loading="lazy" src="img/inventario.webp" width="1600" height="1000" alt="Inventario y precios"><div class="celu" data-demo="inventario"><div class="pantalla"><img src="img/cel/inventario-1.webp" width="640" height="1313" alt="Inventario en el celular: se abren las alertas de stock" loading="lazy"><i class="dedo"></i></div></div></div></figure>
   <figure role="tabpanel" id="p-panel" aria-labelledby="t-panel" hidden><figcaption>Ingresos del mes, ventas por servicio y por profesional, deudas y alertas, sin armar planillas.</figcaption><div class="par"><img class="ancha" loading="lazy" src="img/panel.webp" width="1600" height="1000" alt="Panel gerencial con ingresos y ventas"><div class="celu" data-demo="panel"><div class="pantalla"><img src="img/cel/panel-2.webp" width="640" height="1313" alt="Panel en el celular: ingresos por mes y ventas por profesional" loading="lazy"><i class="dedo"></i></div></div></div></figure>
+  <figure role="tabpanel" id="p-viaje" aria-labelledby="t-viaje" hidden><figcaption>Qué se pide para salir de Chile o entrar con una mascota y qué falta en su ficha. Para perros y gatos que salen, prepara el certificado de salud con el modelo del SAG, listo para firmar. La autorización la da el SAG.</figcaption><div class="par"><img class="ancha" loading="lazy" src="img/viaje.webp" width="1600" height="1000" alt="Requisitos de viaje de Luna, con lo que está listo y lo que falta"><div class="celu" data-demo="viaje"><div class="pantalla"><img src="img/cel/viaje-1.webp" width="640" height="1313" alt="Viaje en el celular: se revisa la ficha de Luna y se prepara el certificado" loading="lazy"><i class="dedo"></i></div></div></div></figure>
 </section>
 
 <section class="video" id="video">
@@ -94,7 +98,7 @@
   </div>
 </section>
 
-<section class="sinred">
+<section class="sinred" id="sin-internet">
   <div class="celu" data-demo="sinred"><div class="pantalla"><img src="img/cel/hero-1.webp" width="640" height="1313" alt="Agenda en el celular mientras se corta y vuelve la conexión" loading="lazy"><span class="red" aria-hidden="true">Sin conexión · trabajando con la copia local</span><i class="dedo"></i></div></div>
   <div class="sinred-texto"><h2>¿Se cortó internet? Sigue atendiendo.</h2>
   <p>Cada equipo guarda una copia de los datos de tu clínica. Agendas, atiendes y registras igual, y todo se sube solo cuando vuelve la conexión.</p>
@@ -104,7 +108,7 @@
 <section class="incluye" id="incluye">
   <div class="cabeza"><h2>Todo lo que hace SaVetia</h2><p>La prueba gratis trae todas las funciones por 30 días, para 2 veterinarios y hasta 20 pacientes. La activamos cuando nos avisas que te registraste. No te pedimos una tarjeta.</p></div>
   <div class="grupos">
-    <div><h3>Atención</h3><ul><li>Agenda por día, semana y mes</li><li>Ficha clínica</li><li>Mapa del cuerpo y odontograma</li><li>Recetas y órdenes firmadas, con QR para verificarlas</li><li>Laboratorio e imagenología</li></ul></div>
+    <div><h3>Atención</h3><ul><li>Agenda por día, semana y mes</li><li>Ficha clínica</li><li>Mapa del cuerpo y odontograma</li><li>Recetas y órdenes firmadas, con QR para verificarlas</li><li>Laboratorio e imagenología</li><li>Requisitos del SAG y certificado para viajar</li></ul></div>
     <div><h3>Hospital y peluquería</h3><ul><li>Hospitalización y UCI</li><li>Cirugías con consentimiento firmado</li><li>Peluquería, desde la hora hasta el retiro</li></ul></div>
     <div><h3>Administración</h3><ul><li>Caja y cuentas por cobrar</li><li>Inventario con lotes y vencimientos</li><li>Compras a proveedores</li><li>Turnos del equipo</li><li>Auditoría de quién hizo qué</li></ul></div>
     <div><h3>Clientes</h3><ul><li>Portal del tutor</li><li>Recordatorios por correo</li><li>Presupuestos</li><li>Mensajes de WhatsApp listos para enviar con un toque</li><li>Puntos para clientes frecuentes</li></ul></div>
@@ -116,7 +120,15 @@
   <ul><li><a href="ficha-clinica-veterinaria/"><b>Ficha clínica veterinaria</b><span>Consultas, vacunas, exámenes y recetas de cada paciente.</span></a></li><li><a href="agenda-veterinaria/"><b>Agenda y recordatorios</b><span>Horas del día, citas pedidas en línea y aviso de vacunas.</span></a></li><li><a href="inventario-y-caja-veterinaria/"><b>Inventario y caja</b><span>Stock por lote, vencimientos, cobros y cierre del día.</span></a></li><li><a href="software-veterinario-sin-internet/"><b>Funciona sin internet</b><span>Qué puedes hacer cuando se corta la conexión.</span></a></li><li><a href="veterinario-a-domicilio/"><b>Para veterinarios a domicilio</b><span>La consulta completa desde el celular, en la casa del tutor.</span></a></li></ul>
 </section>
 
-<section class="empezar">
+<section class="brochure" id="brochure">
+  <div class="brochure-texto"><h2>Brochure de SaVetia</h2>
+  <p>Cuatro páginas con lo que hace SaVetia y cómo probarla. Sirve para leerlo con calma, imprimirlo o mandárselo a tu socio.</p>
+  <div class="acciones"><a class="btn grande" href="brochure/savetia-brochure.pdf" download>Descargar PDF</a><a class="enlace" href="brochure/savetia-brochure.pdf" target="_blank" rel="noopener">Abrir en el navegador</a></div>
+  <p class="nota">PDF de 1,2 MB, tamaño carta. Actualizado en diciembre de 2026.</p></div>
+  <ol class="hojas"><li><a href="brochure/savetia-brochure.pdf#page=1" target="_blank" rel="noopener"><img loading="lazy" src="brochure/pagina-1.webp" width="680" height="880" alt="Página 1 del brochure: portada"></a></li><li><a href="brochure/savetia-brochure.pdf#page=2" target="_blank" rel="noopener"><img loading="lazy" src="brochure/pagina-2.webp" width="680" height="880" alt="Página 2 del brochure: una vacuna, la ficha y la caja"></a></li><li><a href="brochure/savetia-brochure.pdf#page=3" target="_blank" rel="noopener"><img loading="lazy" src="brochure/pagina-3.webp" width="680" height="880" alt="Página 3 del brochure: sin internet, portal del tutor, viajes y hospital"></a></li><li><a href="brochure/savetia-brochure.pdf#page=4" target="_blank" rel="noopener"><img loading="lazy" src="brochure/pagina-4.webp" width="680" height="880" alt="Página 4 del brochure: lista de funciones y prueba gratis"></a></li></ol>
+</section>
+
+<section class="empezar" id="empezar">
   <div class="cabeza"><h2>Empieza hoy</h2></div>
   <ol>
     <li><b>Crea tu cuenta</b><span>Entra a la app, elige «Crear una cuenta» y confirma tu correo.</span></li>
