@@ -140,14 +140,14 @@ export function datosCertificado({ paciente: p, tutor: t = {}, vacunas = [], pes
 export async function generarCertificado(d) {
   const { jsPDF } = await import('./vendor/pdf.js');
   const pdf = new jsPDF({ unit: 'mm', format: 'letter' });
-  const W = 215.9, H = 279.4, M = 14, A = W - 2 * M, azul = [22, 96, 126], gris = [95, 92, 106], tinta = [22, 32, 43];
+  const W = 215.9, H = 279.4, M = 14, A = W - 2 * M, verde = [31, 109, 85], suave = [234, 243, 239], gris = [95, 92, 106], tinta = [22, 32, 43];
   const fc = f => f ? f.split('-').reverse().join('-') : '';
   let y = 0;
-  const encabezar = () => { pdf.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...gris).text('USO EXCLUSIVO DE MÉDICOS VETERINARIOS EN EJERCICIO PRIVADO', W / 2, 9, { align: 'center' });
+  const encabezar = () => { pdf.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...verde).text('USO EXCLUSIVO DE MÉDICOS VETERINARIOS EN EJERCICIO PRIVADO', W / 2, 9, { align: 'center' });
     pdf.setFont('helvetica', 'normal').setFontSize(7).text(pdf.splitTextToSize('Este documento no reemplaza el Certificado Zoosanitario de Exportación emitido por el Servicio Agrícola y Ganadero (SAG) para la salida o el retorno de mascotas a Chile.', A), W / 2, 12.5, { align: 'center' }); y = 20; };
   const pagina = () => { pdf.addPage(); encabezar(); };
   const cabe = h => { if (y + h > H - 16) pagina(); };
-  const titulo = (n, t) => { cabe(16); y += 2; pdf.setFillColor(...azul).rect(M, y, A, 6, 'F'); pdf.setFont('helvetica', 'bold').setFontSize(9).setTextColor(255, 255, 255).text(`${n}  ${t}`, M + 2, y + 4.2); y += 6; };
+  const titulo = (n, t) => { cabe(16); y += 2; pdf.setFillColor(...suave).setDrawColor(170, 185, 180).setLineWidth(0.2).rect(M, y, A, 6, 'FD'); pdf.setFont('helvetica', 'bold').setFontSize(9).setTextColor(...verde).text(String(n), M + 2, y + 4.2).setTextColor(...tinta).text(t, M + 9, y + 4.2); y += 6; };
   const nota = (t, tam = 7.5) => { pdf.setFont('helvetica', 'normal').setFontSize(tam); const l = pdf.splitTextToSize(t, A), h = l.length * tam * 0.42; cabe(h + 2); pdf.setTextColor(...gris).text(l, M, y + 3.4); y += h + 2; };
   // Celdas con su etiqueta. Lo que queda vacío muestra una línea para completar a mano.
   const fila = celdas => {
@@ -162,11 +162,11 @@ export async function generarCertificado(d) {
   const marca = (ops, v) => ops.map(o => `[${o === v ? 'X' : '  '}] ${o}`).join('   ');
   const tabla = (cols, filas) => {
     const pinta = (celdas, cab) => { const l = celdas.map((t, i) => pdf.setFont('helvetica', cab ? 'bold' : 'normal').setFontSize(7).splitTextToSize(String(t || ''), cols[i][1] - 2)), h = Math.max(cab ? 6 : 8, ...l.map(x => x.length * 3 + 2.4)); cabe(h);
-      let x = M; l.forEach((t, i) => { if (cab) pdf.setFillColor(232, 243, 247).rect(x, y, cols[i][1], h, 'F'); pdf.setDrawColor(200, 200, 210).rect(x, y, cols[i][1], h); pdf.setFont('helvetica', cab ? 'bold' : 'normal').setFontSize(7).setTextColor(...tinta).text(t, x + 1, y + 3.4); x += cols[i][1]; }); y += h; };
+      let x = M; l.forEach((t, i) => { if (cab) pdf.setFillColor(...verde).rect(x, y, cols[i][1], h, 'F'); pdf.setDrawColor(200, 200, 210).rect(x, y, cols[i][1], h); pdf.setFont('helvetica', cab ? 'bold' : 'normal').setFontSize(7).setTextColor(...(cab ? [255, 255, 255] : tinta)).text(t, x + 1, y + 3.4); x += cols[i][1]; }); y += h; };
     pinta(cols.map(c => c[0]), true); filas.forEach(f => pinta(f));
   };
   encabezar();
-  pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(...azul).text(['CERTIFICADO DE SALUD DE PERROS O GATOS PARA SOLICITAR', 'CERTIFICADO ZOOSANITARIO DE EXPORTACIÓN'], W / 2, y + 4, { align: 'center' }); y += 13;
+  pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(...tinta).text(['CERTIFICADO DE SALUD DE PERROS O GATOS PARA SOLICITAR', 'CERTIFICADO ZOOSANITARIO DE EXPORTACIÓN'], W / 2, y + 4, { align: 'center' }).setFontSize(10).setTextColor(...verde).text('PERROS Y GATOS', W / 2, y + 14.5, { align: 'center' }); y += 16;
   titulo(1, 'Información del animal de compañía');
   fila([['Nombre', d.nombre], ['Especie', d.especie]]); fila([['Raza', d.raza], ['Sexo', d.sexo]]);
   fila([['Condición reproductiva', marca(['Entero/a', 'Esterilizado/a'], d.repro)], ['Fecha de nacimiento (si se desconoce, edad aproximada)', fc(d.nacimiento)]]);
@@ -184,13 +184,14 @@ export async function generarCertificado(d) {
   cabe(46); titulo(4, 'Datos del médico veterinario que firma el documento');
   fila([['Nombre y apellidos', d.v_nombre], ['Correo electrónico', d.v_correo]]); fila([['RUN/RUT', d.v_rut], ['Teléfono', d.v_telefono]]); fila([['Dirección', d.v_direccion], ['Comuna', d.v_comuna]]); fila([['Región', d.v_region], ['Fecha de inspección física', fc(d.inspeccion)]]);
   nota('La inspección física debe efectuarse con la anticipación exigida por el país al que viaja. Cuando corresponda, considerar 10 días antes de la fecha de viaje; para perros con destino a Reino Unido, Finlandia, Noruega o Malta, verificar además las exigencias específicas aplicables entre 24 y 120 horas antes del viaje.', 7);
+  nota('Adjunte la información sanitaria y los respaldos correspondientes al anexo de la especie.', 7);
   titulo(5, 'Observaciones sanitarias relevantes');
   fila([['Condición del canil/contenedor de transporte (si aplica)', marca(['Lavado', 'Desinfectado', 'No aplica'], d.canil)], ['Camas y materiales', marca(['Sin camas/materiales similares', 'No aplica'], d.camas)]]);
   fila([['Observaciones', d.observaciones]]);
   cabe(34); y += 26; pdf.setDrawColor(...tinta).setLineWidth(0.3).line(W / 2 - 38, y, W / 2 + 38, y); pdf.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...tinta).text('Firma y timbre del médico veterinario', W / 2, y + 4.5, { align: 'center' });
 
   pagina(); const gato = d.especie === 'Gato';
-  pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(...azul).text([`ANEXO ${gato ? 1 : 2}`, `Programa de vacunación y desparasitación para ${gato ? 'FELINOS' : 'CANINOS'}`], W / 2, y + 4, { align: 'center' }); y += 13;
+  pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(...verde).text([`ANEXO ${gato ? 1 : 2}`, `Programa de vacunación y desparasitación para ${gato ? 'FELINOS' : 'CANINOS'}`], W / 2, y + 4, { align: 'center' }); y += 13;
   nota(`Animal: ${d.nombre}${d.chip ? ' · Microchip ' + d.chip : ''}`, 9);
   nota('Complete los antecedentes sanitarios aplicables y adjunte los respaldos originales correspondientes. Cuando exista etiqueta adhesiva de la vacuna, adjúntela; en su defecto, indique el número de serie/lote y acompañe el respaldo documental.');
   titulo(1, 'Vacunación');
