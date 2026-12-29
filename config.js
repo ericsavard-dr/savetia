@@ -14,5 +14,5 @@ export const MOSTRAR_PLANES = false;
 export const VERSION_LEGAL = '1.0';
 
 // Ventas: a dónde llegan las clínicas que quieren un plan pagado (WhatsApp con código de país, sin +; o un correo).
-export const VENTAS_WHATSAPP = '';
+export const VENTAS_WHATSAPP = '56996782690';
 export const VENTAS_CORREO = 'savetia.app@gmail.com';

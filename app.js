@@ -16,7 +16,7 @@ import { crearCobros } from './cobros.js';
 import { montarBianca } from './bianca.js';
 import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
-import { planDe, incluye, limite, pantallaBloqueada, tarjetasPlanes, activarPeriodos, textoLimite, vencido, RESUMEN, MODULO, PRUEBA_COMPLETA, enPruebaCompleta } from './planes.js';
+import { planDe, incluye, limite, pantallaBloqueada, tarjetasPlanes, activarPeriodos, textoLimite, vencido, RESUMEN, MODULO, PRUEBA_COMPLETA, enPruebaCompleta, botonWhatsApp } from './planes.js';
 import { especieDiagrama, editorOdontograma, editorMapa, odontogramaSVG, mapaSVG, resumenOdontograma, textoHallazgo } from './diagramas.js';
 
 // Muestra (solo lectura) el mapa del cuerpo y el odontograma guardados en una consulta.
@@ -198,7 +198,7 @@ function pantallaCaducada(usuario) {
   $app.innerHTML = `<div class="login" id="caducada"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <h1>El acceso de tu clínica terminó</h1>
     <p>Tus datos se conservan. Para volver a usar SaVetia o pedir una copia, escribe a <a href="mailto:${esc(VENTAS_CORREO)}">${esc(VENTAS_CORREO)}</a>.</p>
-    <div class="fila"><button class="btn" id="reintentar">Volver a intentar</button><button class="btn sec" id="salir">Cerrar sesión</button></div></div></div>`;
+    <div class="fila">${botonWhatsApp('Hola, el acceso de mi clínica a SaVetia terminó y quiero hablar con ustedes.')}<button class="btn" id="reintentar">Volver a intentar</button><button class="btn sec" id="salir">Cerrar sesión</button></div></div></div>`;
   document.getElementById('reintentar').onclick = () => location.reload();
   document.getElementById('salir').onclick = async () => {
     // La copia del equipo se borra, salvo que tenga cambios que nunca se subieron.
