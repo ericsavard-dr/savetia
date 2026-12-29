@@ -215,3 +215,4 @@ footer{background:#fff;border-top:1px solid var(--linea);color:var(--gris);paddi
 .lomos span{transition:translate .35s cubic-bezier(.3,.7,.2,1)}
 .lomos a[aria-current] span{translate:8px 0}
 @media(max-width:1000px){.lomos a[aria-current] span{translate:4px 0}}
+@media(max-width:1000px){.lomos~footer{padding-right:max(var(--lado),42px)}}
