@@ -1,7 +1,7 @@
 // Suscripción a SaVetia: la pantalla Planes, el resumen antes de pagar y los avisos de vencimiento.
 // El pago ocurre en el sitio de Mercado Pago o por transferencia. Lo crea y lo confirma la función "pagos" (supabase/functions/pagos), que además decide quién ve los botones.
 import { MOSTRAR_PLANES, VENTAS_CORREO, CONDICIONES_PAGO } from './config.js';
-import { tarjetasPlanes, activarPeriodos, vencido, totalPeriodo, PERIODOS, RESUMEN, ORDEN } from './planes.js';
+import { tarjetasPlanes, activarPeriodos, vencido, fijarDescuento, aPagar, PERIODOS, RESUMEN, ORDEN } from './planes.js';
 import { pesos } from './gestion.js';
 
 // Después de pagar se vuelve a la app con ?pago=…: se cambia por la pantalla Planes.
@@ -27,7 +27,7 @@ export function crearSuscripcion(h) {
   }
   async function revisar() {
     if (!enLinea()) return;
-    consulta ||= llamar('estado').then(d => { medios = (d.medios || []).filter(m => MEDIOS[m]); datosTransferencia = d.transferencia || ''; }, () => { consulta = null; });
+    consulta ||= llamar('estado').then(d => { medios = (d.medios || []).filter(m => MEDIOS[m]); datosTransferencia = d.transferencia || ''; fijarDescuento(d.descuento); }, () => { consulta = null; });
     await consulta;
   }
   // Renovación automática vigente, detenida por falta de pago o por terminar de cancelar. Si falta aplicar supabase/pagos.sql, no hay.
@@ -41,10 +41,10 @@ export function crearSuscripcion(h) {
   // Resumen antes de pagar: qué se compra, cuánto se paga y en qué condiciones.
   async function resumen(plan, meses) {
     const actual = await renovacion();
-    const neto = totalPeriodo(plan, meses), total = Math.round(neto * 1.19), periodo = PERIODOS.find(x => x.meses === meses), c = h.clinica;
+    const { lista, descuento, neto, total, siempre, cobros } = aPagar(plan, meses), periodo = PERIODOS.find(x => x.meses === meses), c = h.clinica;
     const quedan = c.plan !== 'Prueba' && c.plan_hasta && diasPara(c.plan_hasta) > 0;
     dialogo(`<h2>Confirma tu suscripción</h2>
-      <div class="tarjeta resumen-pago"><p><span>Plan ${esc(plan)} · ${periodo.corto}</span><span>${pesos(neto)}</span></p><p><span>IVA (19%)</span><span>${pesos(total - neto)}</span></p>
+      <div class="tarjeta resumen-pago"><p><span>Plan ${esc(plan)} · ${periodo.corto}</span><span>${pesos(lista)}</span></p>${descuento ? `<p class="ahorro"><span>Tu 10% por opinar${meses > 3 ? ' (primeros meses)' : ''}</span><span>-${pesos(descuento)}</span></p>` : ''}<p><span>IVA (19%)</span><span>${pesos(total - neto)}</span></p>
         <p class="total"><span>Total a pagar hoy</span><span>${pesos(total)}</span></p></div>
       <form id="f-pago"><fieldset class="medios"><legend>¿Cómo quieres pagar?</legend>${medios.map(m => `<label><input type="radio" name="medio" value="${m}" required><span><b>${MEDIOS[m][0]}</b><span class="sutil">${MEDIOS[m][1]}</span></span></label>`).join('')}</fieldset>
       <ul class="condiciones">
@@ -53,7 +53,7 @@ export function crearSuscripcion(h) {
         ${quedan ? `<li>${c.plan === plan || h.pruebaCompleta() ? 'Los días que te quedan se suman al nuevo período.' : 'Los días que te quedan se convierten en días del nuevo plan, según el precio de cada uno.'}</li>` : ''}
         <li>Si el plan vence sin renovarse, la clínica vuelve a la versión limitada. Tus datos se conservan.</li>
         <li data-si="mercadopago">Pagas en el sitio de Mercado Pago. SaVetia no ve ni guarda los datos de tu tarjeta.</li></ul>
-      <p class="letra-chica" data-si="mercadopago">Se renueva automáticamente: hoy pagas ${pesos(total)} y Mercado Pago cobrará ${pesos(total)} ${cada(meses)} hasta que canceles. Cancelas cuando quieras en Tu suscripción, sin costo, y tu plan sigue hasta la fecha pagada.</p>
+      <p class="letra-chica" data-si="mercadopago">Se renueva automáticamente: ${cobros > 1 ? `los primeros ${cobros} cobros, desde hoy, son de ${pesos(total)}. Después Mercado Pago cobrará` : `hoy pagas ${pesos(total)} y Mercado Pago cobrará`} ${pesos(siempre)} ${cada(meses)} hasta que canceles. Cancelas cuando quieras en Tu suscripción, sin costo, y tu plan sigue hasta la fecha pagada.</p>
       <label class="check" data-si="mercadopago transferencia"><input type="checkbox" name="acepta" required> <span>Acepto estas condiciones<span data-si="mercadopago">, la renovación automática</span> y los <a href="avisos.html#terminos" target="_blank" rel="noopener">Términos de uso</a>.</span></label>
       <p class="sutil" id="pago-error" role="alert"></p>
       <div class="acciones"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn"></button></div></form>`, d => {
@@ -85,7 +85,7 @@ export function crearSuscripcion(h) {
     for (let i = 0; i < (resultado === 'ok' ? 4 : 1); i++) {
       if (i) await new Promise(ok => setTimeout(ok, 2500));
       r = await llamar('revisar').catch(() => null);
-      if (r?.estado === 'aprobado' || r?.estado === 'rechazado') { const { data } = await h.sb.from('clinicas').select('*').eq('id', h.clinica.id).single(); if (data) h.clinica = data; h.db.sincronizar?.(); break; }
+      if (r?.estado === 'aprobado' || r?.estado === 'rechazado') { const { data } = await h.sb.from('clinicas').select('*').eq('id', h.clinica.id).single(); if (data) h.clinica = data; h.db.sincronizar?.(); consulta = null; break; }
     }
     return r;
   }
@@ -98,7 +98,7 @@ export function crearSuscripcion(h) {
   let preguntado = 0;   // cada 5 minutos como máximo: la sincronización vuelve a pintar la pantalla
   const porCobrar = s => s && Date.now() - preguntado > 300000 && (!s.proximo || s.estado !== 'activa' || !s.pagada || (h.clinica.plan_hasta && diasPara(h.clinica.plan_hasta) <= 3));
   function tarjetaRenovacion(s) {
-    const boton = '<button type="button" class="btn sec chico" id="cancelar-renovacion">Cancelar renovación</button>', monto = `${pesos(s.total)} ${cada(s.meses)}`;
+    const boton = '<button type="button" class="btn sec chico" id="cancelar-renovacion">Cancelar renovación</button>', monto = s.quedan_desc ? `${pesos(s.total_desc)} con tu 10% ${s.quedan_desc > 1 ? `en los próximos ${s.quedan_desc} cobros` : 'en el próximo cobro'} y después ${pesos(s.total)} ${cada(s.meses)}` : `${pesos(s.total)} ${cada(s.meses)}`;
     const [titulo, texto, b] = s.estado === 'cancelando' ? ['Estamos terminando de cancelar tu renovación.', 'Mercado Pago aún no responde. Lo seguiremos intentando. También puedes cancelarla en tu cuenta de Mercado Pago.', '']
       : s.estado === 'fallida' ? ['No pudimos renovar tu plan.', 'Mercado Pago no logró cobrar y detuvo la renovación. Elige tu plan y paga de nuevo.', boton]
       : s.rechazado ? ['El último cobro fue rechazado.', `Mercado Pago puede intentarlo de nuevo. Revisa tu tarjeta en tu cuenta de Mercado Pago, o paga de otra forma aquí. Monto: ${monto}.`, boton]
@@ -123,7 +123,7 @@ export function crearSuscripcion(h) {
     let aviso = Date.now() < ultimo.hasta ? ultimo.aviso : '';
     if (resultado) {
       el.innerHTML = '<p class="cargando">Confirmando tu pago…</p>';
-      const c = await confirmar(resultado); renueva = await renovacion();
+      const c = await confirmar(resultado); renueva = await renovacion(); await revisar();
       const [tipo, titulo, texto] = AVISO[resultado === 'error' || c?.estado === 'rechazado' ? 'error' : c?.estado === 'aprobado' || c?.estado === 'en_proceso' ? c.estado : resultado === 'pendiente' ? 'pendiente' : 'dudoso'];
       aviso = `<div class="tarjeta plan-${tipo}" role="status"><b>${titulo}</b> ${texto}${tipo === 'ok' ? `<p class="sutil">${pesos(c.total)} · Mercado Pago, pago ${esc(c.pago)}</p>` : ''}</div>`;
       ultimo = { aviso, hasta: Date.now() + 120000 };
@@ -175,8 +175,8 @@ export function crearSuscripcion(h) {
     if (porCobrar(renueva)) { await confirmar('una'); renueva = await renovacion(); if (diasPara(h.clinica.plan_hasta) > 7) return; }
     const caja = el.querySelector('#aviso-sol'); if ((!visible() && !renueva) || !caja) return;
     const n = diasPara(h.clinica.plan_hasta), que = h.pruebaCompleta() ? 'Tu prueba' : 'Tu plan ' + esc(c.plan);
-    if (renueva?.estado === 'activa' && !renueva.rechazado && n >= 0) { caja.insertAdjacentHTML('beforebegin', `<a class="aviso-sol" href="#/planes"><b>${que} se renueva solo, por ${pesos(renueva.total)}${renueva.proximo ? ', el ' + dia(renueva.proximo) : ''}</b> · toca para ver o cancelar</a>`); return; }
+    if (renueva?.estado === 'activa' && !renueva.rechazado && n >= 0) { caja.insertAdjacentHTML('beforebegin', `<a class="aviso-sol" href="#/planes"><b>${que} se renueva solo, por ${pesos(renueva.quedan_desc ? renueva.total_desc : renueva.total)}${renueva.proximo ? ', el ' + dia(renueva.proximo) : ''}</b> · toca para ver o cancelar</a>`); return; }
     caja.insertAdjacentHTML('beforebegin', `<a class="aviso-sol" href="#/planes"><b>${que} ${n < 0 ? 'venció el ' + dia(c.plan_hasta) : n === 0 ? 'vence hoy' : n === 1 ? 'vence mañana' : `vence en ${n} días`}</b> · toca para ${h.pruebaCompleta() ? 'elegir un plan' : 'renovar'}</a>`);
   }
-  return { vista, revisar, visible, avisoVencimiento, get puede() { return !!medios.length; } };
+  return { vista, revisar, olvidar: () => { consulta = null; }, visible, avisoVencimiento, get puede() { return !!medios.length; } };
 }

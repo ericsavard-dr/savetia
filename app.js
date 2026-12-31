@@ -163,7 +163,7 @@ const suscripcion = crearSuscripcion({ get db() { return db; }, get sb() { retur
 const opiniones = crearOpiniones({ esc, avisar, usuario: () => yo?.id,
   enviar: async r => {
     if (db.demo) return localStorage.setItem(DEMO_OPINION, JSON.stringify({ creado: new Date().toISOString(), clinica: clinica.nombre, nombre: yo.nombre, correo: yo.correo, respuestas: r }));
-    const { error } = await sb.rpc('enviar_opinion', { p: r }); if (error) throw error;
+    const { error } = await sb.rpc('enviar_opinion', { p: r }); if (error) throw error; suscripcion.olvidar();   // la opinión da derecho al descuento
   },
   anterior: async () => { if (db.demo) return opinionDemo()?.respuestas || null; const { data, error } = await sb.rpc('mi_opinion'); if (error) throw error; return data; } });
 const configurado = SUPABASE_URL && SUPABASE_ANON_KEY;

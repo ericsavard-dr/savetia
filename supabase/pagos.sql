@@ -51,13 +51,28 @@ revoke all on public.suscripciones from public, anon, authenticated;
 grant all on public.suscripciones to service_role;
 alter table public.pagos add column if not exists suscripcion_id uuid references public.suscripciones(id) on delete set null;
 
+-- 10% de descuento en los primeros meses: cuántos cobros lo llevan (cobros_desc) y cuánto se cobra en ellos. Después se cobra total.
+alter table public.suscripciones add column if not exists cobros_desc int not null default 0;
+alter table public.suscripciones add column if not exists neto_desc int;
+alter table public.suscripciones add column if not exists total_desc int;
+
+-- Meses con 10% de descuento que le quedan a una clínica: los primeros 3 que pague, si alguien de su equipo dejó su opinión de la prueba.
+create or replace function public.meses_con_descuento(p_clinica uuid) returns int
+language sql stable security definer set search_path = '' as $$
+  select case when exists (select 1 from public.opiniones o where o.clinica_id = p_clinica)
+    then greatest(0, 3 - coalesce((select sum(g.meses) from public.pagos g where g.clinica_id = p_clinica and g.estado = 'aprobado'), 0))::int else 0 end;
+$$;
+revoke all on function public.meses_con_descuento(uuid) from public, anon, authenticated;
+grant execute on function public.meses_con_descuento(uuid) to service_role;
+
 -- La renovación de mi clínica, para mostrarla en Tu suscripción. Solo su administrador. Se cancela por la función "pagos", que avisa a Mercado Pago.
 drop function if exists public.mi_renovacion();
-create function public.mi_renovacion() returns table (plan text, meses int, total int, estado text, proximo date, pagada boolean, rechazado boolean)
+create function public.mi_renovacion() returns table (plan text, meses int, total int, estado text, proximo date, pagada boolean, rechazado boolean, total_desc int, quedan_desc int)
 language sql stable security definer set search_path = '' as $$
   select s.plan, s.meses, s.total, s.estado, s.proximo,
     exists (select 1 from public.pagos g where g.suscripcion_id = s.id and g.estado = 'aprobado'),
-    coalesce((select g.estado = 'rechazado' from public.pagos g where g.suscripcion_id = s.id order by g.creado desc limit 1), false)
+    coalesce((select g.estado = 'rechazado' from public.pagos g where g.suscripcion_id = s.id order by g.creado desc limit 1), false),
+    s.total_desc, greatest(0, s.cobros_desc - (select count(*) from public.pagos g where g.suscripcion_id = s.id and g.estado in ('aprobado','anulado')))::int
   from public.suscripciones s
   where public.es_admin() and s.clinica_id = public.mi_clinica() and s.estado in ('activa','fallida','cancelando') order by s.creado desc limit 1;
 $$;
@@ -142,14 +157,17 @@ grant execute on function public.aplicar_pago(uuid, text, text, numeric, text, b
 -- Un cobro de la renovación automática: lo anota la primera vez que Mercado Pago lo informa y lo aplica como cualquier pago.
 create or replace function public.cobro_suscripcion(p_suscripcion uuid, p_mp text, p_estado text, p_monto numeric, p_moneda text, p_real boolean, p_fecha timestamptz) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare s public.suscripciones; g public.pagos;
+declare s public.suscripciones; g public.pagos; con_desc boolean; van int;
 begin
   select * into s from public.suscripciones x where x.id = p_suscripcion for update;
   if not found then return jsonb_build_object('estado', 'desconocido'); end if;
   select * into g from public.pagos x where x.mp_pago = p_mp;
   if not found then
-    insert into public.pagos (clinica_id, usuario, plan, meses, neto, total, prueba, condiciones, suscripcion_id, mp_pago)
-      values (s.clinica_id, s.usuario, s.plan, s.meses, s.neto, s.total, s.prueba, s.condiciones, s.id, p_mp) returning * into g;
+    select count(*) into van from public.pagos x where x.suscripcion_id = s.id and x.estado in ('aprobado', 'anulado');
+    con_desc := s.cobros_desc > 0 and p_monto = s.total_desc;
+    insert into public.pagos (clinica_id, usuario, plan, meses, neto, total, revisar, prueba, condiciones, suscripcion_id, mp_pago)
+      values (s.clinica_id, s.usuario, s.plan, s.meses, case when con_desc then s.neto_desc else s.neto end, case when con_desc then s.total_desc else s.total end,
+        case when van < s.cobros_desc and p_monto = s.total and p_estado = 'approved' then 'Se cobró sin el 10% de descuento. Devuelve $' || (s.total - s.total_desc) || ' del pago ' || p_mp || '.' end, s.prueba, s.condiciones, s.id, p_mp) returning * into g;
   end if;
   if p_estado = 'approved' and g.estado in ('pendiente', 'rechazado') and s.estado in ('cancelando', 'cancelada') and coalesce(p_fecha, now()) > s.cancelada_en then
     update public.pagos set revisar = 'Mercado Pago cobró una renovación que ya estaba cancelada. Devuelve el pago ' || p_mp || '.' where id = g.id;
