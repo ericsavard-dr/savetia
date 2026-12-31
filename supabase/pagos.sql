@@ -1,4 +1,4 @@
--- Pagos de suscripciones con Mercado Pago. Correr una vez en Supabase → SQL Editor → Run, después de prueba.sql. Se puede repetir.
+-- Pagos de suscripciones con Webpay y Mercado Pago. Correr una vez en Supabase → SQL Editor → Run, después de prueba.sql. Se puede repetir.
 -- Crea una tabla y sus funciones. No toca los datos existentes ni activa cobros por sí solo.
 
 -- Cada intento de pago. Los escribe solo la función "pagos" (clave de servicio): la app no puede crear pagos ni activar un plan por su cuenta.
@@ -20,27 +20,33 @@ create table if not exists public.pagos (
 );
 alter table public.pagos add column if not exists condiciones text;  -- versión de las condiciones que aceptó quien pagó
 alter table public.pagos add column if not exists revisar text;      -- algo que el dueño de SaVetia debe resolver a mano
+alter table public.pagos add column if not exists medio text not null default 'mercadopago' check (medio in ('mercadopago','webpay'));
+alter table public.pagos add column if not exists webpay_token text unique;
+alter table public.pagos add column if not exists detalle jsonb;     -- comprobante de Webpay: orden, autorización, últimos 4 dígitos, tipo y cuotas
 create index if not exists pagos_clinica on public.pagos (clinica_id, creado desc);
 alter table public.pagos enable row level security;
 revoke all on public.pagos from public, anon, authenticated;
 grant select on public.pagos to authenticated;
 grant all on public.pagos to service_role;
+drop function if exists public.ver_pagos();
 drop policy if exists "admin ve sus pagos" on public.pagos;
 create policy "admin ve sus pagos" on public.pagos for select to authenticated using (clinica_id = public.mi_clinica() and public.es_admin());
 
--- Aplica lo que Mercado Pago informó de un pago. Todo o nada, y repetirlo no suma vigencia dos veces.
+-- Aplica lo que informó Mercado Pago o Webpay de un pago (p_mp es su número). Todo o nada, y repetirlo no suma vigencia dos veces.
 create or replace function public.aplicar_pago(p_pago uuid, p_mp text, p_estado text, p_monto numeric, p_moneda text, p_real boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   g public.pagos; c public.clinicas;
   hoy date := (now() at time zone 'America/Santiago')::date;
-  quedan int := 0; anterior numeric; hasta date;
+  quedan int := 0; anterior numeric; hasta date; donde text;
 begin
   select * into g from public.pagos where id = p_pago for update;
   if not found then return jsonb_build_object('estado', 'desconocido'); end if;
 
+  donde := case g.medio when 'webpay' then 'Webpay' else 'Mercado Pago' end;
+
   if p_estado in ('refunded', 'charged_back') then
-    update public.pagos set revisar = 'Mercado Pago devolvió el pago ' || p_mp || '. Decide si corresponde cambiar el plan.',
+    update public.pagos set revisar = 'Se devolvió el pago ' || p_mp || ' de ' || donde || '. Decide si corresponde cambiar el plan.',
       estado = case when g.mp_pago = p_mp then 'anulado' else g.estado end where id = g.id;
     return jsonb_build_object('estado', 'devuelto');
   end if;
@@ -48,7 +54,7 @@ begin
   if p_estado = 'approved' then
     if g.mp_pago = p_mp and g.estado in ('aprobado', 'anulado') then return jsonb_build_object('estado', g.estado, 'hasta', g.plan_hasta); end if;
     if g.estado = 'aprobado' then
-      update public.pagos set revisar = 'La clínica pagó dos veces. Devuelve en Mercado Pago el pago ' || p_mp || '.' where id = g.id;
+      update public.pagos set revisar = 'La clínica pagó dos veces. Devuelve en ' || donde || ' el pago ' || p_mp || '.' where id = g.id;
       return jsonb_build_object('estado', 'aprobado', 'hasta', g.plan_hasta);
     end if;
     if p_monto is distinct from g.total or p_moneda is distinct from 'CLP' or (not g.prueba and p_real is not true) then
@@ -84,11 +90,11 @@ grant execute on function public.aplicar_pago(uuid, text, text, numeric, text, b
 
 -- Pagos de todas las clínicas, para el Panel del vendedor: solo el dueño de SaVetia.
 create or replace function public.ver_pagos()
-returns table (creado timestamptz, pagado_en timestamptz, clinica text, rut text, plan text, meses int, neto int, total int, estado text, prueba boolean, plan_hasta date, revisar text)
+returns table (creado timestamptz, pagado_en timestamptz, clinica text, rut text, plan text, meses int, neto int, total int, estado text, prueba boolean, plan_hasta date, revisar text, medio text)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not exists (select 1 from public.plataforma_admins a where a.usuario = auth.uid()) then raise exception 'Sin permiso'; end if;
-  return query select g.creado, g.pagado_en, c.nombre, c.rut, g.plan, g.meses, g.neto, g.total, g.estado, g.prueba, g.plan_hasta, g.revisar
+  return query select g.creado, g.pagado_en, c.nombre, c.rut, g.plan, g.meses, g.neto, g.total, g.estado, g.prueba, g.plan_hasta, g.revisar, g.medio
     from public.pagos g join public.clinicas c on c.id = g.clinica_id
     where g.estado <> 'pendiente' or g.revisar is not null
     order by (g.revisar is null), coalesce(g.pagado_en, g.creado) desc limit 200;

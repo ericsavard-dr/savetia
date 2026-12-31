@@ -55,18 +55,18 @@ Sin este paso Bianca funciona igual con sus guías y pasos; solo las preguntas l
 
 Bianca solo responde a tutores con sesión y mascotas registradas, y solo con los datos que ese tutor ya ve en su portal. Esos datos se envían a la IA para responder; conviene mencionarlo en los términos de uso de la clínica.
 
-### 5. Cobro de suscripciones con Mercado Pago (apagado hasta que se active)
+### 5. Cobro de suscripciones con Webpay y Mercado Pago (apagado hasta que se active)
 La clínica paga por período (1, 3, 6 o 12 meses) y el plan se activa solo al aprobarse. No hay cobro automático: al vencer, la clínica vuelve a la versión limitada y el administrador ve un aviso desde 7 días antes. SaVetia no emite la boleta o factura de la suscripción: el Panel del vendedor muestra RUT, neto e IVA de cada pago para emitirla.
 
 **Para probarlo sin cobrar** (solo tú ves los botones):
 1. **SQL Editor**: pegar `supabase/pagos.sql` y **Run**.
 2. **Edge Functions → Deploy a new function → Via editor**: nombre `pagos`, pegar `supabase/functions/pagos/index.ts` y desplegar con *Verify JWT* desactivado.
-3. En Mercado Pago, crear una aplicación en *Tus integraciones* y copiar sus credenciales **de prueba**.
-4. **Edge Functions → Secrets**: `MP_ACCESS_TOKEN` (el Access Token de prueba) y `MP_PRUEBA_CORREOS` (el correo con que administras tu clínica en SaVetia). Un pago de prueba sí cambia el plan de esa clínica: usa una clínica de ejemplo.
-5. Entrar a la app con ese correo → **Clínica → Ver planes** y pagar con una tarjeta de prueba de Mercado Pago.
+3. **Edge Functions → Secrets**: `PAGOS_PRUEBA_CORREOS` (el correo con que administras tu clínica en SaVetia). Con eso Webpay ya funciona en prueba, sin contrato. Un pago de prueba sí cambia el plan de esa clínica: usa una clínica de ejemplo.
+4. Para probar también Mercado Pago: crear una aplicación en *Tus integraciones*, copiar su Access Token **de prueba** y guardarlo en Secrets como `MP_ACCESS_TOKEN`.
+5. Entrar a la app con ese correo → **Clínica → Ver planes** y pagar con una tarjeta de prueba de Transbank o de Mercado Pago.
 
-**Para cobrar de verdad:** publicar primero en `avisos.html` las condiciones de los planes pagados; cambiar `MP_ACCESS_TOKEN` por el de producción de la cuenta de la empresa; agregar `MP_MODO` = `produccion`; y poner `MOSTRAR_PLANES = true` en `config.js`. Para apagarlo, borrar `MP_ACCESS_TOKEN`.
-Opcional: `MP_WEBHOOK_SECRET`, la clave secreta de los avisos (*Webhooks*) de esa aplicación, para rechazar avisos sin firma. El pago se confirma siempre consultando a Mercado Pago.
+**Para cobrar de verdad:** publicar primero en `avisos.html` las condiciones de los planes pagados; guardar en Secrets `TBK_CODIGO` y `TBK_SECRETO` (código de comercio y llave secreta de Webpay Plus que entrega Transbank) y/o `MP_ACCESS_TOKEN` de producción; agregar `PAGOS_MODO` = `produccion`; y poner `MOSTRAR_PLANES = true` en `config.js`. La app ofrece solo los medios que tengan sus claves. Para apagarlo, borrar `PAGOS_MODO` y `PAGOS_PRUEBA_CORREOS`. Las devoluciones se hacen en el portal de Transbank o de Mercado Pago; las de Webpay no llegan solas al Panel del vendedor.
+Opcional: `MP_WEBHOOK_SECRET`, la clave secreta de los avisos (*Webhooks*) de esa aplicación, para rechazar avisos sin firma. Los pagos se confirman siempre consultando a Transbank o a Mercado Pago.
 Los precios están en `planes.js` y en la función `pagos`: se cambian en los dos.
 
 ### 6. Tu cuenta de vendedor

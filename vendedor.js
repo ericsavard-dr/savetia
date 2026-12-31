@@ -31,7 +31,7 @@ function barras(valores, color = 'var(--calipso)') {
 // Pagos de suscripciones. El RUT y el neto sirven para emitir la boleta o factura, que SaVetia no emite sola.
 const htmlPagos = pagos => `<h2>Pagos de suscripciones</h2><div class="v-tabla"><table class="stack"><thead><tr><th>Clínica</th><th>Fecha</th><th>Plan</th><th>Neto</th><th>IVA</th><th>Total</th><th>Vigente hasta</th><th>Estado</th></tr></thead>
   <tbody>${pagos.map(x => `<tr><td data-l="Clínica"><b>${esc(x.clinica)}</b><br><span class="sutil">${x.rut ? 'RUT ' + esc(x.rut) : 'Sin RUT registrado'}</span></td>
-    <td data-l="Fecha">${fecha(x.pagado_en || x.creado)}</td><td data-l="Plan">${esc(x.plan)} · ${x.meses} ${x.meses === 1 ? 'mes' : 'meses'}</td>
+    <td data-l="Fecha">${fecha(x.pagado_en || x.creado)}</td><td data-l="Plan">${esc(x.plan)} · ${x.meses} ${x.meses === 1 ? 'mes' : 'meses'}<br><span class="sutil">${x.medio === 'webpay' ? 'Webpay' : 'Mercado Pago'}</span></td>
     <td data-l="Neto">$${num(x.neto)}</td><td data-l="IVA">$${num(x.total - x.neto)}</td><td data-l="Total"><b>$${num(x.total)}</b></td>
     <td data-l="Vigente hasta">${x.estado === 'aprobado' ? fecha(x.plan_hasta) : '—'}</td>
     <td data-l="Estado"><span class="chip ${x.revisar || x.estado !== 'aprobado' ? 'cancelada' : 'confirmada'}">${x.revisar ? 'Revisar' : ({ aprobado: 'Pagado', rechazado: 'Rechazado', anulado: 'Devuelto' })[x.estado] || 'Pendiente'}</span>${x.prueba ? '<br><span class="sutil">prueba</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`;

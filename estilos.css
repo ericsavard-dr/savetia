@@ -511,6 +511,10 @@ input.codigo{font-size:26px;letter-spacing:.3em;text-align:center}
 .viaje-cert h3{margin:6px 0 0}.viaje-cert fieldset{border:1px solid var(--borde);border-radius:9px;margin:0}
 
 /* Resumen antes de pagar la suscripción */
+.medios{border:0;padding:0;margin:0 0 14px;display:grid;gap:8px}.medios legend{padding:0;margin-bottom:8px;font-weight:600;font-size:14px}
+.medios label{display:flex;flex-direction:row;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--borde);border-radius:var(--radio);cursor:pointer}
+.medios label:has(:checked){border-color:var(--calipso);background:var(--celeste)}
+.medios input{width:auto;flex:none;margin:0}.medios b,.medios .sutil{display:block}
 .resumen-pago p{display:flex;justify-content:space-between;gap:12px;margin:0 0 8px}
 .resumen-pago .total{margin:0;padding-top:10px;border-top:1px solid var(--borde);font-size:18px;font-weight:700}
 .condiciones{padding-left:20px;font-size:14px;line-height:1.5}
