@@ -87,7 +87,7 @@ export function tarjetasPlanes(actual, necesario, clinica, meses = 12, pagar = f
       <p class="plan-total">${meses > 1 ? `${a ? `<s>$${num(precioMes(p, 1))}</s> <b class="ahorro">Ahorras ${a}%</b><br>` : ''}Pagas $${num(totalPeriodo(p, meses))} + IVA cada ${meses} meses` : 'Pago mes a mes, sin permanencia'}</p>
       <ul>${RESUMEN[p].map(x => `<li>${escapar(x)}</li>`).join('')}</ul>
       ${pagar ? `<button type="button" class="btn${p === necesario || es ? '' : ' sec'}" data-pagar="${p}" data-meses="${meses}">${es ? 'Renovar' : 'Pagar'} $${num(Math.round(totalPeriodo(p, meses) * 1.19))} <span class="sutil-claro">IVA incl.</span></button>
-        <p class="plan-mp">Pago seguro con Mercado Pago · se activa al tiro</p>` : es ? '' : href ? `<a class="btn${p === necesario ? '' : ' sec'}" href="${href}" target="_blank" rel="noopener">Quiero el plan ${p}</a>` : '<p class="sutil">Pídelo a quien te dio acceso a SaVetia.</p>'}
+        <p class="plan-mp">Pago seguro con Mercado Pago</p>` : es ? '' : href ? `<a class="btn${p === necesario ? '' : ' sec'}" href="${href}" target="_blank" rel="noopener">Quiero el plan ${p}</a>` : '<p class="sutil">Pídelo a quien te dio acceso a SaVetia.</p>'}
     </div>`;
   };
   return `<div class="periodos" role="group" aria-label="Período de pago">${PERIODOS.map(x => `<button type="button" class="${x.meses === meses ? 'activo' : ''}" data-meses="${x.meses}">${x.nombre}${x.meses > 1 ? `<small>-${ahorro('Profesional', x.meses)}%</small>` : ''}</button>`).join('')}</div>

@@ -9,6 +9,9 @@ export const PRODUCTO = 'SaVetia';
 // Durante la prueba con veterinarios no se muestran planes, precios ni suscripciones. Con true vuelven a aparecer.
 export const MOSTRAR_PLANES = false;
 
+// Condiciones que acepta quien paga un plan (se muestran en suscripcion.js). Si cambian, sube este número: se guarda con cada pago.
+export const CONDICIONES_PAGO = '1.0';
+
 // Versión de los Términos, la Política de privacidad y el Encargo de datos. Están en avisos.html, con los id
 // "terminos", "privacidad" y "encargo". Si cambian, sube este número. Con una versión puesta, crear una cuenta o una clínica exige aceptarlos y se guarda la versión y la fecha.
 export const VERSION_LEGAL = '1.0';

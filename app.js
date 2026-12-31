@@ -13,10 +13,11 @@ import { dialogoClave, htmlMedidor, activarMedidor, problemaClave, errorClave } 
 import { pintarViaje } from './viaje.js';
 import { mostrarPasos } from './primeros-pasos.js';
 import { crearCobros } from './cobros.js';
+import { crearSuscripcion } from './suscripcion.js';
 import { montarBianca } from './bianca.js';
 import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
-import { planDe, incluye, limite, pantallaBloqueada, tarjetasPlanes, activarPeriodos, textoLimite, vencido, RESUMEN, MODULO, PRUEBA_COMPLETA, enPruebaCompleta, botonWhatsApp } from './planes.js';
+import { planDe, incluye, limite, pantallaBloqueada, activarPeriodos, textoLimite, vencido, MODULO, PRUEBA_COMPLETA, enPruebaCompleta, botonWhatsApp } from './planes.js';
 import { especieDiagrama, editorOdontograma, editorMapa, odontogramaSVG, mapaSVG, resumenOdontograma, textoHallazgo } from './diagramas.js';
 
 // Muestra (solo lectura) el mapa del cuerpo y el odontograma guardados en una consulta.
@@ -156,6 +157,9 @@ const aceptacion = que => VERSION_LEGAL ? { [que + '_version']: VERSION_LEGAL, [
 // Cuestionario de quienes prueban la app (opiniones.js). En el modo de ejemplo queda solo en este equipo.
 const DEMO_OPINION = 'savetia-opinion-demo';
 const opinionDemo = () => { try { return JSON.parse(localStorage.getItem(DEMO_OPINION)); } catch { return null; } };
+// Planes, pago de la suscripción y avisos de vencimiento (suscripcion.js).
+const suscripcion = crearSuscripcion({ get db() { return db; }, get sb() { return sb; }, get yo() { return yo; }, get clinica() { return clinica; }, set clinica(v) { clinica = v; },
+  plan: () => plan(), pruebaCompleta: () => pruebaCompleta(), esc, dialogo, avisar, mostrar: () => mostrar() });
 const opiniones = crearOpiniones({ esc, avisar, usuario: () => yo?.id,
   enviar: async r => {
     if (db.demo) return localStorage.setItem(DEMO_OPINION, JSON.stringify({ creado: new Date().toISOString(), clinica: clinica.nombre, nombre: yo.nombre, correo: yo.correo, respuestas: r }));
@@ -232,6 +236,7 @@ async function entrar(usuario) {
       topes: async () => { const { data, error } = await sb.rpc('ver_topes'); if (error) throw error; return data; },
       fijarTope: async (id, pacientes) => { const { error } = await sb.rpc('fijar_tope', { p_clinica: id, p_pacientes: pacientes }); if (error) throw error; },
       cambiarClave,
+      pagos: async () => { const { data, error } = await sb.rpc('ver_pagos'); if (error) throw error; return data; },
       caducadas: async () => { const { data, error } = await sb.rpc('ver_caducadas'); if (error) throw error; return data; },
       caducar: async (id, si) => { const { error } = await sb.rpc('caducar_clinica', { p_clinica: id, p_caducar: si }); if (error) throw error; },
       salir: () => sb.auth.signOut().then(() => location.reload()),
@@ -612,7 +617,7 @@ const RUTAS = { agenda: vistaAgenda, pacientes: vistaPacientes, paciente: vistaP
   compras: (el, r) => admin.vistaCompras(el, r), turnos: (el, r) => admin.vistaTurnos(el, r), auditoria: (el, r) => admin.vistaAuditoria(el, r),
   boletas: (el, r) => cobros.vistaBoletas(el, r),
   opinion: el => opiniones.vista(el),
-  planes: vistaPlanes, instrucciones: vistaInstrucciones };
+  planes: (el, r) => suscripcion.vista(el, r), instrucciones: vistaInstrucciones };
 const plan = () => planDe(clinica, db.demo);
 // Prueba completa: todas las funciones con topes de pacientes y veterinarios. La fecha se recuerda para trabajar sin conexión.
 let pruebaHasta = null, pruebaTope = null;
@@ -641,6 +646,7 @@ const cabeUsuario = (rol, invitaciones, menos = null) => {
     : activos.length + invitaciones.length < limite(plan(), 'usuarios');
 };
 function arrancarRutas() {
+  suscripcion.revisar();
   window.onhashchange = mostrar;
   // Al abrir la app vuelve a la última sección usada en este equipo (los accesos directos del ícono traen parámetros y se respetan).
   const recienAbierta = !sessionStorage.getItem('savetia-abierta');
@@ -749,7 +755,7 @@ async function mostrar() {
   const r = ruta();
   const el = marco(r.nombre === 'paciente' ? 'pacientes' : r.nombre);
   el.innerHTML = '<p class="cargando">Cargando…</p>';
-  if (!incluye(plan(), r.nombre)) { await revisarPagos(); el.innerHTML = pantallaBloqueada(r.nombre, plan(), clinica, undefined, puedePagar); activarPeriodos(el, plan(), MODULO[r.nombre], clinica); return; }
+  if (!incluye(plan(), r.nombre)) { await suscripcion.revisar(); el.innerHTML = pantallaBloqueada(r.nombre, plan(), clinica, undefined, suscripcion.puede); activarPeriodos(el, plan(), MODULO[r.nombre], clinica); return; }
   try { await RUTAS[r.nombre](el, r); }
   catch (e) { console.error(e); el.innerHTML = `<p class="vacio">No se pudo cargar: ${esc(e.message)}</p>`; }
 }
@@ -763,54 +769,6 @@ function vistaInstrucciones(el, r) {
     ${yo.rol === 'admin' ? `<div class="pestanas">${['admin', 'veterinario', 'recepcion', 'tutor'].map(k => `<button data-n="${k}" class="${k === nivel ? 'activo' : ''}">${NIVELES[k].nombre}</button>`).join('')}</div>` : ''}
     ${htmlInstrucciones(nivel)}`;
   el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { location.hash = '#/instrucciones?n=' + b.dataset.n; });
-}
-
-// ================= Planes =================
-// Pago en línea con Mercado Pago (función "pagos"). El botón aparece solo si el servidor lo permite para esta cuenta.
-let puedePagar = false, pagosRevisado = false;
-async function revisarPagos() {
-  if (pagosRevisado || db?.demo || !sb || !navigator.onLine || yo?.rol !== 'admin') return puedePagar;
-  pagosRevisado = true;
-  try { const { data } = await sb.functions.invoke('pagos', { body: { accion: 'estado' } }); puedePagar = !!data?.puede; } catch { puedePagar = false; }
-  return puedePagar;
-}
-document.addEventListener('click', async e => {
-  const b = e.target.closest?.('[data-pagar]'); if (!b || b.disabled) return;
-  b.disabled = true; const txt = b.innerHTML; b.textContent = 'Abriendo Mercado Pago…';
-  try {
-    const { data, error } = await sb.functions.invoke('pagos', { body: { accion: 'crear', plan: b.dataset.pagar, meses: Number(b.dataset.meses) } });
-    if (error || !data?.url) throw new Error(data?.error || (await error?.context?.json?.().catch(() => null))?.error || 'No se pudo iniciar el pago.');
-    location.href = data.url;
-  } catch (err) { avisar(err.message, true); b.disabled = false; b.innerHTML = txt; }
-});
-
-async function vistaPlanes(el, r) {
-  const resultado = r?.params?.get('pago');
-  if (!MOSTRAR_PLANES && !resultado) { location.replace('#/agenda'); return; }
-  if (resultado === 'ok') { // vuelve de Mercado Pago: el aviso de pago activa el plan en segundos
-    for (let i = 0; i < 6 && !db.demo; i++) { clinica = await db.clinica(); if (plan() !== 'Prueba') break; await new Promise(res => setTimeout(res, 2500)); }
-    try { if (!db.demo) clinica = (await sb.from('clinicas').select('*').eq('id', clinica.id).single()).data || clinica; } catch { /* sin conexión */ }
-  }
-  await revisarPagos();
-  const p = plan();
-  const aviso = resultado === 'ok' ? '<div class="tarjeta plan-ok"><b>¡Pago recibido, gracias!</b> Tu plan queda activo en unos segundos. Si no ves el cambio, cierra y vuelve a abrir la app.</div>'
-    : resultado === 'pendiente' ? '<div class="tarjeta plan-aviso"><b>Tu pago está en proceso.</b> Cuando Mercado Pago lo confirme, el plan se activa solo.</div>'
-    : resultado === 'error' ? '<div class="tarjeta plan-error"><b>El pago no se completó.</b> No se hizo ningún cobro. Puedes intentarlo de nuevo.</div>' : '';
-  el.innerHTML = `<div class="cabecera"><h1>Planes de SaVetia</h1></div>${aviso}
-    <div class="tarjeta plan-aviso"><p><b>${p === 'Prueba' ? (vencido(clinica) ? `Tu plan ${esc(clinica.plan)} venció: la clínica volvió a la prueba gratis.` : 'Estás usando la prueba gratis.') : `Tu plan es ${esc(p)}${clinica.plan_hasta && !db.demo ? ', vigente hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : ''}.`}</b></p>
-      <p class="sutil">${p === 'Prueba' ? 'Incluye ' + RESUMEN.Prueba.join(', ').toLowerCase() + '. ' : ''}Al cambiar de plan se activa al tiro y tus datos se mantienen.</p></div>
-    ${MOSTRAR_PLANES ? tarjetasPlanes(p, p === 'Prueba' ? 'Profesional' : null, clinica, 12, puedePagar) : ''}
-    <div id="mis-pagos"></div>
-    ${db.demo ? `<h2>Modo prueba</h2><label style="max-width:320px">Ver la app como si la clínica tuviera el plan<select id="plan-demo">${['Prueba', 'Básico', 'Profesional', 'Clínica plus'].map(x => `<option${x === p ? ' selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}`;
-  activarPeriodos(el, p, p === 'Prueba' ? 'Profesional' : null, clinica);
-  el.querySelector('#plan-demo')?.addEventListener('change', e => { localStorage.setItem('savetia-plan-demo', e.target.value); mostrar(); });
-  if (!db.demo && yo.rol === 'admin' && navigator.onLine) {
-    const { data: pagos } = await sb.from('pagos').select('creado, plan, meses, total, estado, plan_hasta, prueba').order('creado', { ascending: false }).limit(12).then(x => x, () => ({}));
-    const hechos = (pagos || []).filter(x => x.estado !== 'pendiente');
-    if (hechos.length) el.querySelector('#mis-pagos').innerHTML = `<h2>Pagos de la clínica</h2><div class="lista">${hechos.map(x => `<div class="item"><span class="crece"><b>Plan ${esc(x.plan)} · ${x.meses} ${x.meses === 1 ? 'mes' : 'meses'}</b>
-      <span class="sutil">${new Date(x.creado).toLocaleDateString('es-CL')} · ${pesos(x.total)} IVA incl.${x.plan_hasta ? ' · vigente hasta ' + new Date(x.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : ''}${x.prueba ? ' · prueba' : ''}</span></span>
-      <span class="chip ${x.estado === 'aprobado' ? 'confirmada' : 'cancelada'}">${x.estado === 'aprobado' ? 'Pagado' : x.estado === 'rechazado' ? 'Rechazado' : 'Anulado'}</span></div>`).join('')}</div>`;
-  }
 }
 
 // ================= Agenda =================
@@ -950,6 +908,7 @@ async function vistaAgenda(el, r) {
     ${cuerpo}
     ${esAdmin ? '<div class="fila agenda-pie"><button class="btn chico sec" id="cerrar-agenda">Cerrar agenda (feriado, vacaciones…)</button></div>' : ''}`;
   if (!MOSTRAR_PLANES) opiniones.aviso(el);
+  suscripcion.avisoVencimiento(el);
   mostrarPasos(el, yo, async () => { const [productos, pacientes] = await Promise.all([db.filas('productos'), db.filas('pacientes')]);
     return { yo, clinica, equipo, productos, pacientes: pacientes.length, conPrecios: incluye(plan(), 'inventario') }; }, {
     clinica: () => { location.hash = '#/clinica'; }, precios: () => { location.hash = '#/inventario?t=servicios'; }, paciente: () => { location.hash = '#/pacientes'; },
@@ -1149,7 +1108,7 @@ const tutorDe = v => ({ nombre: v.t_nombre, rut: v.t_rut, telefono: v.t_telefono
 
 // Función de un plan mayor: explica en qué plan viene.
 function dialogoPlan(modulo, nombre) {
-  dialogo(`<div class="plan-dialogo">${pantallaBloqueada(modulo, plan(), clinica, nombre, puedePagar).replace(/<div class="cabecera">.*?<\/div>/, '')}</div><div class="acciones"><button type="button" class="btn sec" data-cerrar>Cerrar</button></div>`, d => activarPeriodos(d, plan(), MODULO[modulo], clinica));
+  dialogo(`<div class="plan-dialogo">${pantallaBloqueada(modulo, plan(), clinica, nombre, suscripcion.puede).replace(/<div class="cabecera">.*?<\/div>/, '')}</div><div class="acciones"><button type="button" class="btn sec" data-cerrar>Cerrar</button></div>`, d => activarPeriodos(d, plan(), MODULO[modulo], clinica));
 }
 // Límite de la prueba gratis: muestra los planes en vez del formulario.
 function dialogoLimite(que) {
@@ -1345,7 +1304,7 @@ async function vistaPaciente(el, r) {
       pintarViaje(pest, { paciente: p, tutor: t || {}, vacunas, peso: consultas.find(c => c.peso_kg)?.peso_kg, vet: yo, clinica, hoy, puedeFirmar, esc, fechaCorta, dialogo, avisar,
         guardado: { leer: () => { try { return JSON.parse(localStorage.getItem(clave)) || {}; } catch { return {}; } }, guardar: x => { try { localStorage.setItem(clave, JSON.stringify(x)); } catch { /* sin espacio */ } } } });
     } else if (!incluye(plan(), k)) {
-      pest.innerHTML = pantallaBloqueada(k, plan(), clinica, k === 'hospital' ? 'Hospital y cirugías' : 'Presupuestos y peluquería', puedePagar).replace(/<div class="cabecera">.*?<\/div>/, '');
+      pest.innerHTML = pantallaBloqueada(k, plan(), clinica, k === 'hospital' ? 'Hospital y cirugías' : 'Presupuestos y peluquería', suscripcion.puede).replace(/<div class="cabecera">.*?<\/div>/, '');
       activarPeriodos(pest, plan(), MODULO[k], clinica);
     } else if (k === 'clientes') {
       pest.innerHTML = '<p class="cargando">Cargando…</p>';
@@ -1652,7 +1611,7 @@ async function vistaClinica(el) {
   let logo = clinica.logo;
   const campo = (n, t, tipo = 'text') => `<label>${t}<input name="${n}" type="${tipo}" value="${esc(clinica[n])}"${admin ? '' : ' disabled'}></label>`;
   el.innerHTML = `<h1>Clínica</h1>
-    ${MOSTRAR_PLANES ? `<a class="item plan-linea" href="#/planes"><span class="crece"><b>Plan ${esc(plan())}</b><span class="sutil">${plan() === 'Prueba' ? 'Prueba gratis · ver qué incluye cada plan' : clinica.plan_hasta && !db.demo ? 'Vigente hasta ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : 'Ver qué incluye cada plan'}</span></span><span class="chip">Ver planes</span></a>` : `<a class="item plan-linea" href="#/opinion"><span class="crece"><b>Prueba sin compromiso</b><span class="sutil">${pruebaCompleta() ? `Todas las funciones${db.demo ? '' : ' hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL')} · máximo 20 pacientes y 2 veterinarios` : plan() === 'Prueba' ? (vencido(clinica) ? 'Tu prueba terminó. Tus datos se mantienen.' : 'Falta activar tu prueba completa') : clinica.plan_hasta && !db.demo ? 'Funciones activas hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : 'Todas las funciones activas'}</span></span><span class="chip">Dar mi opinión</span></a>`}
+    ${suscripcion.visible() ? `<a class="item plan-linea" href="#/planes"><span class="crece"><b>Plan ${esc(plan())}</b><span class="sutil">${plan() === 'Prueba' ? 'Prueba gratis · ver qué incluye cada plan' : clinica.plan_hasta && !db.demo ? 'Vigente hasta ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : 'Ver qué incluye cada plan'}</span></span><span class="chip">Ver planes</span></a>` : `<a class="item plan-linea" href="#/opinion"><span class="crece"><b>Prueba sin compromiso</b><span class="sutil">${pruebaCompleta() ? `Todas las funciones${db.demo ? '' : ' hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL')} · máximo 20 pacientes y 2 veterinarios` : plan() === 'Prueba' ? (vencido(clinica) ? 'Tu prueba terminó. Tus datos se mantienen.' : 'Falta activar tu prueba completa') : clinica.plan_hasta && !db.demo ? 'Funciones activas hasta el ' + new Date(clinica.plan_hasta + 'T12:00').toLocaleDateString('es-CL') : 'Todas las funciones activas'}</span></span><span class="chip">Dar mi opinión</span></a>`}
     <div class="solo-movil fila" style="margin-bottom:12px">${document.getElementById('ir-vendedor') ? '<button class="btn chico sec" data-pulsar="ir-vendedor">Panel del vendedor</button>' : ''}${db.demo ? '' : '<button class="btn chico sec" data-pulsar="cambiar-clave">Cambiar contraseña</button>'}<button class="btn chico sec" data-pulsar="salir">${db.demo ? 'Salir del modo prueba' : 'Cerrar sesión'}</button></div>
     <form class="grid tarjeta" id="f-cli">
       <div class="ancho fila"><span id="logo-caja">${logoClinica(logo, 'grande')}</span>

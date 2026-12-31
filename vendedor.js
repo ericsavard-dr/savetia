@@ -28,6 +28,14 @@ function barras(valores, color = 'var(--calipso)') {
   return `<span class="mini-barras" aria-label="Consultas por mes: ${valores.join(', ')}">${valores.map(v => `<i style="height:${Math.max(6, Math.round(v / max * 100))}%;background:${color}" title="${v}"></i>`).join('')}</span>`;
 }
 
+// Pagos de suscripciones. El RUT y el neto sirven para emitir la boleta o factura, que SaVetia no emite sola.
+const htmlPagos = pagos => `<h2>Pagos de suscripciones</h2><div class="v-tabla"><table class="stack"><thead><tr><th>Clínica</th><th>Fecha</th><th>Plan</th><th>Neto</th><th>IVA</th><th>Total</th><th>Vigente hasta</th><th>Estado</th></tr></thead>
+  <tbody>${pagos.map(x => `<tr><td data-l="Clínica"><b>${esc(x.clinica)}</b><br><span class="sutil">${x.rut ? 'RUT ' + esc(x.rut) : 'Sin RUT registrado'}</span></td>
+    <td data-l="Fecha">${fecha(x.pagado_en || x.creado)}</td><td data-l="Plan">${esc(x.plan)} · ${x.meses} ${x.meses === 1 ? 'mes' : 'meses'}</td>
+    <td data-l="Neto">$${num(x.neto)}</td><td data-l="IVA">$${num(x.total - x.neto)}</td><td data-l="Total"><b>$${num(x.total)}</b></td>
+    <td data-l="Vigente hasta">${x.estado === 'aprobado' ? fecha(x.plan_hasta) : '—'}</td>
+    <td data-l="Estado"><span class="chip ${x.revisar || x.estado !== 'aprobado' ? 'cancelada' : 'confirmada'}">${x.revisar ? 'Revisar' : ({ aprobado: 'Pagado', rechazado: 'Rechazado', anulado: 'Devuelto' })[x.estado] || 'Pendiente'}</span>${x.prueba ? '<br><span class="sutil">prueba</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+
 // opciones: { cargar: async () => métricas, cambiarPlan: async (id, plan, hasta) => void, salir, irClinica?: () => void, demo?: boolean }
 export async function abrirPanelVendedor($app, opciones) {
   $app.innerHTML = '<p class="cargando">Cargando tus clientes…</p>';
@@ -39,10 +47,12 @@ export async function abrirPanelVendedor($app, opciones) {
   const cargarOpiniones = async () => { opiniones = opciones.opiniones ? await opciones.opiniones().catch(() => null) : null;
     pruebas = opciones.pruebas ? await opciones.pruebas().catch(() => null) : null;
     caducadas = opciones.caducadas ? await opciones.caducadas().catch(() => null) : null;
+    pagos = opciones.pagos ? await opciones.pagos().catch(() => null) : null;
     topes = opciones.topes ? await opciones.topes().catch(() => null) : null; };
   let pruebas = null;   // [{ clinica_id, hasta }], o null si falta aplicar supabase/prueba.sql
   let topes = null;     // [{ clinica_id, pacientes }] de las clínicas piloto, o null si falta aplicar supabase/piloto.sql
   let caducadas = null; // [{ clinica_id, desde }], o null si falta aplicar supabase/caducar.sql
+  let pagos = null;     // pagos de suscripciones, o null si falta aplicar supabase/pagos.sql
   let verCaducadas = false;
   const enPrueba = c => enPruebaCompleta(c, pruebas?.find(x => x.clinica_id === c.id)?.hasta);
   const nombrePlan = c => enPrueba(c) ? (topes?.some(x => x.clinica_id === c.id) ? PRUEBA_PILOTO : PRUEBA_COMPLETA).nombre : c.plan || 'Prueba';
@@ -83,7 +93,8 @@ export async function abrirPanelVendedor($app, opciones) {
         <div class="tarjeta v-grafico"><h2>Consultas registradas por mes</h2>
           <div class="v-barras">${totalMes.map((v, i) => `<div><span class="v-valor">${num(v)}</span><i style="height:${Math.max(4, Math.round(v / Math.max(1, ...totalMes) * 100))}%"></i><span>${MESES()[i]}</span></div>`).join('')}</div></div>
         <div class="tarjeta v-alertas"><h2>Para hacer</h2>
-          ${[...cl.filter(c => salud(c)[0] === 'inactiva').map(c => `<p><span class="chip cancelada">Sin uso</span> <b>${esc(c.nombre)}</b> no registra actividad hace ${dias(c.ultima_actividad) === Infinity ? 'mucho' : dias(c.ultima_actividad) + ' días'}. Llámalos para ayudarlos a partir.</p>`),
+          ${[...(pagos || []).filter(x => x.revisar).map(x => `<p><span class="chip cancelada">Pago</span> <b>${esc(x.clinica)}</b>: ${esc(x.revisar)}</p>`),
+             ...cl.filter(c => salud(c)[0] === 'inactiva').map(c => `<p><span class="chip cancelada">Sin uso</span> <b>${esc(c.nombre)}</b> no registra actividad hace ${dias(c.ultima_actividad) === Infinity ? 'mucho' : dias(c.ultima_actividad) + ' días'}. Llámalos para ayudarlos a partir.</p>`),
              ...porVencer.map(c => `<p><span class="chip web">Plan</span> <b>${esc(c.nombre)}</b>: ${enPrueba(c) ? 'su prueba completa' : 'su plan ' + esc(c.plan)} ${finDe(c.plan_hasta) < Date.now() ? 'venció' : 'vence'} el ${fecha(c.plan_hasta)}.</p>`),
              ...cl.filter(c => !c.logo && salud(c)[0] !== 'inactiva').map(c => `<p><span class="chip">Logo</span> <b>${esc(c.nombre)}</b> aún no sube su logo: su administrador lo hace en Clínica.</p>`),
              ...cl.filter(c => (c.plan === 'Prueba' || enPrueba(c)) && salud(c)[0] === 'activa').map(c => `<p><span class="chip confirmada">Oportunidad</span> <b>${esc(c.nombre)}</b> usa la app en prueba: ${MOSTRAR_PLANES ? 'ofrécele un plan' : 'pídele su opinión'}.</p>`)]
@@ -107,6 +118,7 @@ export async function abrirPanelVendedor($app, opciones) {
       ${idas.length ? `<details class="tarjeta" id="v-idas" style="margin-top:12px"${verCaducadas ? ' open' : ''}><summary>Caducadas (${idas.length})</summary>
         ${idas.map(c => `<div class="fila" style="margin-top:10px"><span class="crece"><b>${esc(c.nombre)}</b> <span class="sutil">${esc(c.ciudad || '')}${c.ciudad ? ' · ' : ''}sin acceso desde ${fecha(fuera.get(c.id))}</span></span>
           <button class="btn chico sec" data-reactivar="${esc(c.id)}">Reactivar</button></div>`).join('')}</details>` : ''}
+      ${pagos?.length ? htmlPagos(pagos) : ''}
       <section id="v-opiniones">${panelOpiniones()}</section>
       <p class="sutil" style="margin-top:14px">Este panel muestra solo cantidades y fechas. Las fichas, los tutores y los datos clínicos de cada clínica no son visibles para el vendedor.</p>
     </div>`;
