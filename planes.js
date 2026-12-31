@@ -1,9 +1,9 @@
 // Planes de SaVetia: qué incluye cada uno. La prueba gratis es incompleta y muestra qué se gana al pasar a un plan pagado.
 // El plan de cada clínica lo cambia el vendedor en su panel (columna clinicas.plan y clinicas.plan_hasta).
-import { VENTAS_WHATSAPP, VENTAS_CORREO, MOSTRAR_PLANES } from './config.js';
+import { VENTAS_WHATSAPP, VENTAS_CORREO, MOSTRAR_PLANES, ETIQUETA_PROFESIONAL } from './config.js';
 
 export const ORDEN = ['Prueba', 'Básico', 'Profesional', 'Clínica plus'];
-export const PRECIO = { 'Prueba': 0, 'Básico': 14990, 'Profesional': 24990, 'Clínica plus': 39990 }; // CLP netos al mes, pago mensual
+export const PRECIO = { 'Prueba': 0, 'Básico': 16990, 'Profesional': 21290, 'Clínica plus': 24990 }; // CLP netos al mes, pago mensual
 // Suscripción por período: mientras más largo, menor el precio por mes. Valores netos (+ IVA), precio por mes.
 export const PERIODOS = [
   { meses: 1, nombre: 'Mensual', corto: '1 mes' },
@@ -11,13 +11,22 @@ export const PERIODOS = [
   { meses: 6, nombre: '6 meses', corto: '6 meses' },
   { meses: 12, nombre: 'Anual', corto: '12 meses' }
 ];
+// Profesional tiene el mayor descuento a propósito: primero en anual y después en semestral.
+// Precio de lanzamiento.
 export const PRECIO_MES = {
-  'Básico': { 1: 14990, 3: 13490, 6: 12490, 12: 10990 },
-  'Profesional': { 1: 24990, 3: 22490, 6: 20990, 12: 18990 },
-  'Clínica plus': { 1: 39990, 3: 35990, 6: 33490, 12: 29990 }
+  'Básico': { 1: 16990, 3: 16790, 6: 16490, 12: 15290 },
+  'Profesional': { 1: 21290, 3: 20790, 6: 18990, 12: 18490 },
+  'Clínica plus': { 1: 24990, 3: 24690, 6: 23990, 12: 22990 }
 };
 export const precioMes = (plan, meses = 1) => PRECIO_MES[plan]?.[meses] ?? PRECIO[plan] ?? 0;
 export const totalPeriodo = (plan, meses) => precioMes(plan, meses) * meses;
+// 10% menos en los primeros 3 meses para la clínica que probó la app y dejó su opinión. Lo decide el servidor (función "pagos"), sin códigos.
+let mesesDescuento = 0;
+export const fijarDescuento = n => { mesesDescuento = Number(n) || 0; };
+export function aPagar(plan, meses) {   // igual que precioDe en supabase/functions/pagos
+  const lista = totalPeriodo(plan, meses), descuento = Math.round(precioMes(plan, meses) * Math.min(mesesDescuento, meses) / 10), neto = lista - descuento;
+  return { lista, descuento, neto, total: Math.round(neto * 1.19), siempre: Math.round(lista * 1.19), cobros: !descuento ? 0 : meses === 1 ? mesesDescuento : 1 };
+}
 export const ahorro = (plan, meses) => Math.round((1 - precioMes(plan, meses) / precioMes(plan, 1)) * 100);
 
 // Módulo del menú → plan mínimo que lo incluye.
@@ -75,22 +84,25 @@ export function enlacePedir(plan, clinica, meses = 1) {
   return '';
 }
 
+const FUEGO = '<svg class="fuego" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f4511e" d="M13 1c.6 4.2 6.5 6.6 6.5 13.2A7.6 7.6 0 0 1 12 22a7.6 7.6 0 0 1-7.5-7.8c0-3.2 1.7-5.3 3-6.9.2 1.900 1 3 2 3.500C9.300 7 10.500 3.500 13 1z"/><path fill="#ffca28" d="M12.300 11.500c.3 2.200 3 3.200 3 6A3.300 3.300 0 0 1 12 21a3.300 3.300 0 0 1-3.300-3.500c0-2.600 2.600-3.500 3.600-6z"/></svg>';
 // Tarjetas de los planes pagados, con el que se necesita destacado y un selector de período.
 export function tarjetasPlanes(actual, necesario, clinica, meses = 12, pagar = false) {
   const tarjeta = p => {
     const href = enlacePedir(p, clinica, meses);
     const es = p === actual, a = ahorro(p, meses);
     return `<div class="plan-tarjeta${p === necesario ? ' destacado' : ''}${es ? ' actual' : ''}">
-      ${p === necesario ? '<span class="chip confirmada">Recomendado</span>' : es ? '<span class="chip">Tu plan</span>' : ''}
+      ${p === 'Profesional' && !es ? `<span class="chip popular">${FUEGO}${ETIQUETA_PROFESIONAL}</span>` : p === necesario ? '<span class="chip confirmada">Incluye lo que buscas</span>' : es ? '<span class="chip">Tu plan</span>' : ''}
       <h3>${p}</h3>
       <p class="plan-precio">$${num(precioMes(p, meses))} <span>+ IVA al mes</span></p>
       <p class="plan-total">${meses > 1 ? `${a ? `<s>$${num(precioMes(p, 1))}</s> <b class="ahorro">Ahorras ${a}%</b><br>` : ''}Pagas $${num(totalPeriodo(p, meses))} + IVA cada ${meses} meses` : 'Pago mes a mes, sin permanencia'}</p>
       <ul>${RESUMEN[p].map(x => `<li>${escapar(x)}</li>`).join('')}</ul>
-      ${pagar ? `<button type="button" class="btn${p === necesario || es ? '' : ' sec'}" data-pagar="${p}" data-meses="${meses}">${es ? 'Renovar' : 'Pagar'} $${num(Math.round(totalPeriodo(p, meses) * 1.19))} <span class="sutil-claro">IVA incl.</span></button>
-        <p class="plan-mp">Pago seguro con Mercado Pago · se activa al tiro</p>` : es ? '' : href ? `<a class="btn${p === necesario ? '' : ' sec'}" href="${href}" target="_blank" rel="noopener">Quiero el plan ${p}</a>` : '<p class="sutil">Pídelo a quien te dio acceso a SaVetia.</p>'}
+      ${pagar ? `<button type="button" class="btn${p === necesario || es ? '' : ' sec'}" data-pagar="${p}" data-meses="${meses}">${es ? 'Renovar' : 'Pagar'} $${num(aPagar(p, meses).total)} <span class="sutil-claro">IVA incl.</span></button>
+        <p class="plan-mp">Eliges cómo pagar en el paso siguiente</p>` : es ? '' : href ? `<a class="btn${p === necesario ? '' : ' sec'}" href="${href}" target="_blank" rel="noopener">Quiero el plan ${p}</a>` : '<p class="sutil">Pídelo a quien te dio acceso a SaVetia.</p>'}
     </div>`;
   };
-  return `<div class="periodos" role="group" aria-label="Período de pago">${PERIODOS.map(x => `<button type="button" class="${x.meses === meses ? 'activo' : ''}" data-meses="${x.meses}">${x.nombre}${x.meses > 1 ? `<small>-${ahorro('Profesional', x.meses)}%</small>` : ''}</button>`).join('')}</div>
+  // Siempre en este orden: activarPeriodos reemplaza el selector y las tarjetas al cambiar de período.
+  return `<div class="lanzamiento"><b>PRECIO LANZAMIENTO</b>${mesesDescuento && pagar ? `<span>Gracias por tu opinión: tienes <b>10% de descuento en ${mesesDescuento === 3 ? 'los primeros 3 meses' : mesesDescuento === 2 ? 'los próximos 2 meses' : 'el próximo mes'}</b>. Se aplica solo al pagar.</span>` : ''}</div>
+    <div class="periodos" role="group" aria-label="Período de pago">${PERIODOS.map(x => `<button type="button" class="${x.meses === meses ? 'activo' : ''}" data-meses="${x.meses}">${x.nombre}${x.meses > 1 ? `<small>hasta -${Math.max(...ORDEN.slice(1).map(p => ahorro(p, x.meses)))}%</small>` : ''}${x.meses === 12 ? '<small class="economico">Más económico</small>' : ''}</button>`).join('')}</div>
     <div class="planes" data-con-pago="${pagar ? 1 : ''}">${ORDEN.slice(1).map(tarjeta).join('')}</div>`;
 }
 // Activa el selector de período dentro de un contenedor ya pintado.
@@ -99,8 +111,8 @@ export function activarPeriodos(raiz, actual, necesario, clinica) {
     const caja = b.closest('.periodos').parentElement;
     const pagar = b.closest('.periodos').nextElementSibling?.dataset.conPago === '1';
     const nuevo = document.createElement('div'); nuevo.innerHTML = tarjetasPlanes(actual, necesario, clinica, Number(b.dataset.meses), pagar);
-    b.closest('.periodos').nextElementSibling.replaceWith(nuevo.children[1]);
-    b.closest('.periodos').replaceWith(nuevo.children[0]);
+    b.closest('.periodos').nextElementSibling.replaceWith(nuevo.children[2]);
+    b.closest('.periodos').replaceWith(nuevo.children[1]);
     activarPeriodos(caja, actual, necesario, clinica);
   });
 }

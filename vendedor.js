@@ -2,6 +2,7 @@
 // Solo recibe cuentas y fechas (función metricas_plataforma); nunca fichas ni datos de tutores.
 import { htmlInstrucciones } from './instrucciones.js';
 import { MOSTRAR_PLANES } from './config.js';
+import { codigoTransferencia } from './suscripcion.js';
 import { htmlOpiniones, descargarOpiniones } from './opiniones.js';
 import { ORDEN as PLANES, PRUEBA_COMPLETA, PRUEBA_PILOTO, enPruebaCompleta, PERIODOS, precioMes, totalPeriodo } from './planes.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -28,6 +29,15 @@ function barras(valores, color = 'var(--calipso)') {
   return `<span class="mini-barras" aria-label="Consultas por mes: ${valores.join(', ')}">${valores.map(v => `<i style="height:${Math.max(6, Math.round(v / max * 100))}%;background:${color}" title="${v}"></i>`).join('')}</span>`;
 }
 
+const porConfirmar = x => x.medio === 'transferencia' && x.estado === 'pendiente';
+// Pagos de suscripciones. El RUT y el neto sirven para emitir la boleta o factura, que SaVetia no emite sola.
+const htmlPagos = pagos => `<h2>Pagos de suscripciones</h2><div class="v-tabla"><table class="stack"><thead><tr><th>Clínica</th><th>Fecha</th><th>Plan</th><th>Neto</th><th>IVA</th><th>Total</th><th>Vigente hasta</th><th>Estado</th></tr></thead>
+  <tbody>${pagos.map(x => `<tr><td data-l="Clínica"><b>${esc(x.clinica)}</b><br><span class="sutil">${x.rut ? 'RUT ' + esc(x.rut) : 'Sin RUT registrado'}</span></td>
+    <td data-l="Fecha">${fecha(x.pagado_en || x.creado)}</td><td data-l="Plan">${esc(x.plan)} · ${x.meses} ${x.meses === 1 ? 'mes' : 'meses'}<br><span class="sutil">${x.medio === 'transferencia' ? 'Transferencia ' + codigoTransferencia(x.id) : 'Mercado Pago'}</span></td>
+    <td data-l="Neto">$${num(x.neto)}</td><td data-l="IVA">$${num(x.total - x.neto)}</td><td data-l="Total"><b>$${num(x.total)}</b></td>
+    <td data-l="Vigente hasta">${x.estado === 'aprobado' ? fecha(x.plan_hasta) : '—'}</td>
+    <td data-l="Estado"><span class="chip ${x.revisar || x.estado !== 'aprobado' ? 'cancelada' : 'confirmada'}">${x.revisar ? 'Revisar' : ({ aprobado: 'Pagado', rechazado: 'Rechazado', anulado: 'Devuelto' })[x.estado] || 'Pendiente'}</span>${x.prueba ? '<br><span class="sutil">prueba</span>' : ''}${porConfirmar(x) ? `<br><button class="btn chico" style="margin-top:6px" data-llego="${esc(x.id)}">Confirmar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+
 // opciones: { cargar: async () => métricas, cambiarPlan: async (id, plan, hasta) => void, salir, irClinica?: () => void, demo?: boolean }
 export async function abrirPanelVendedor($app, opciones) {
   $app.innerHTML = '<p class="cargando">Cargando tus clientes…</p>';
@@ -39,10 +49,12 @@ export async function abrirPanelVendedor($app, opciones) {
   const cargarOpiniones = async () => { opiniones = opciones.opiniones ? await opciones.opiniones().catch(() => null) : null;
     pruebas = opciones.pruebas ? await opciones.pruebas().catch(() => null) : null;
     caducadas = opciones.caducadas ? await opciones.caducadas().catch(() => null) : null;
+    pagos = opciones.pagos ? await opciones.pagos().catch(() => null) : null;
     topes = opciones.topes ? await opciones.topes().catch(() => null) : null; };
   let pruebas = null;   // [{ clinica_id, hasta }], o null si falta aplicar supabase/prueba.sql
   let topes = null;     // [{ clinica_id, pacientes }] de las clínicas piloto, o null si falta aplicar supabase/piloto.sql
   let caducadas = null; // [{ clinica_id, desde }], o null si falta aplicar supabase/caducar.sql
+  let pagos = null;     // pagos de suscripciones, o null si falta aplicar supabase/pagos.sql
   let verCaducadas = false;
   const enPrueba = c => enPruebaCompleta(c, pruebas?.find(x => x.clinica_id === c.id)?.hasta);
   const nombrePlan = c => enPrueba(c) ? (topes?.some(x => x.clinica_id === c.id) ? PRUEBA_PILOTO : PRUEBA_COMPLETA).nombre : c.plan || 'Prueba';
@@ -83,7 +95,9 @@ export async function abrirPanelVendedor($app, opciones) {
         <div class="tarjeta v-grafico"><h2>Consultas registradas por mes</h2>
           <div class="v-barras">${totalMes.map((v, i) => `<div><span class="v-valor">${num(v)}</span><i style="height:${Math.max(4, Math.round(v / Math.max(1, ...totalMes) * 100))}%"></i><span>${MESES()[i]}</span></div>`).join('')}</div></div>
         <div class="tarjeta v-alertas"><h2>Para hacer</h2>
-          ${[...cl.filter(c => salud(c)[0] === 'inactiva').map(c => `<p><span class="chip cancelada">Sin uso</span> <b>${esc(c.nombre)}</b> no registra actividad hace ${dias(c.ultima_actividad) === Infinity ? 'mucho' : dias(c.ultima_actividad) + ' días'}. Llámalos para ayudarlos a partir.</p>`),
+          ${[...(pagos || []).filter(x => x.revisar).map(x => `<p><span class="chip cancelada">Pago</span> <b>${esc(x.clinica)}</b>: ${esc(x.revisar)}</p>`),
+             ...(pagos || []).filter(porConfirmar).map(x => `<p><span class="chip web">Transferencia</span> <b>${esc(x.clinica)}</b> eligió transferir $${num(x.total)}, código ${codigoTransferencia(x.id)}. Revisa tu banco y confírmala más abajo.</p>`),
+             ...cl.filter(c => salud(c)[0] === 'inactiva').map(c => `<p><span class="chip cancelada">Sin uso</span> <b>${esc(c.nombre)}</b> no registra actividad hace ${dias(c.ultima_actividad) === Infinity ? 'mucho' : dias(c.ultima_actividad) + ' días'}. Llámalos para ayudarlos a partir.</p>`),
              ...porVencer.map(c => `<p><span class="chip web">Plan</span> <b>${esc(c.nombre)}</b>: ${enPrueba(c) ? 'su prueba completa' : 'su plan ' + esc(c.plan)} ${finDe(c.plan_hasta) < Date.now() ? 'venció' : 'vence'} el ${fecha(c.plan_hasta)}.</p>`),
              ...cl.filter(c => !c.logo && salud(c)[0] !== 'inactiva').map(c => `<p><span class="chip">Logo</span> <b>${esc(c.nombre)}</b> aún no sube su logo: su administrador lo hace en Clínica.</p>`),
              ...cl.filter(c => (c.plan === 'Prueba' || enPrueba(c)) && salud(c)[0] === 'activa').map(c => `<p><span class="chip confirmada">Oportunidad</span> <b>${esc(c.nombre)}</b> usa la app en prueba: ${MOSTRAR_PLANES ? 'ofrécele un plan' : 'pídele su opinión'}.</p>`)]
@@ -107,6 +121,7 @@ export async function abrirPanelVendedor($app, opciones) {
       ${idas.length ? `<details class="tarjeta" id="v-idas" style="margin-top:12px"${verCaducadas ? ' open' : ''}><summary>Caducadas (${idas.length})</summary>
         ${idas.map(c => `<div class="fila" style="margin-top:10px"><span class="crece"><b>${esc(c.nombre)}</b> <span class="sutil">${esc(c.ciudad || '')}${c.ciudad ? ' · ' : ''}sin acceso desde ${fecha(fuera.get(c.id))}</span></span>
           <button class="btn chico sec" data-reactivar="${esc(c.id)}">Reactivar</button></div>`).join('')}</details>` : ''}
+      ${pagos?.length ? htmlPagos(pagos) : ''}
       <section id="v-opiniones">${panelOpiniones()}</section>
       <p class="sutil" style="margin-top:14px">Este panel muestra solo cantidades y fechas. Las fichas, los tutores y los datos clínicos de cada clínica no son visibles para el vendedor.</p>
     </div>`;
@@ -119,6 +134,7 @@ export async function abrirPanelVendedor($app, opciones) {
       document.body.append(d); d.addEventListener('close', () => d.remove());
       d.querySelector('[data-cerrar]').onclick = () => d.close(); d.showModal();
     };
+    $app.querySelectorAll('[data-llego]').forEach(b => b.onclick = () => dialogoTransferencia(pagos.find(x => x.id === b.dataset.llego)));
     $app.querySelector('#v-actualizar').onclick = recargar;
     $app.querySelector('#ir-clinica')?.addEventListener('click', opciones.irClinica);
     const buscar = $app.querySelector('#v-buscar');
@@ -157,6 +173,24 @@ export async function abrirPanelVendedor($app, opciones) {
       caducadas = [...caducadas.filter(x => x.clinica_id !== c.id), ...(si ? [{ clinica_id: c.id, desde: new Date().toISOString() }] : [])];
       d.close(); pintar();
     };
+    d.showModal();
+  }
+
+  // El plan se activa solo cuando el vendedor vio el dinero en su banco.
+  function dialogoTransferencia(x) {
+    const d = document.createElement('dialog');
+    d.innerHTML = `<div class="contenido"><h2>¿Llegó la transferencia?</h2>
+      <p><b>${esc(x.clinica)}</b> · $${num(x.total)} · código ${codigoTransferencia(x.id)}</p>
+      <p>Si llegó, se activa el plan ${esc(x.plan)} por ${x.meses === 1 ? 'un mes' : x.meses + ' meses'}. Revisa el monto en tu banco antes de confirmar.</p>
+      <p class="sutil" id="v-err" role="alert"></p>
+      <div class="acciones"><button type="button" class="btn sec" data-cerrar autofocus>Volver</button><button type="button" class="btn sec" data-r="no">No llegó</button><button type="button" class="btn" data-r="si">Sí, activar plan</button></div></div>`;
+    document.body.append(d); d.addEventListener('close', () => d.remove());
+    d.querySelector('[data-cerrar]').onclick = () => d.close();
+    d.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
+      d.querySelectorAll('button').forEach(y => y.disabled = true);
+      try { await opciones.confirmarTransferencia(x.id, b.dataset.r === 'si'); d.close(); recargar(); }
+      catch (err) { d.querySelectorAll('button').forEach(y => y.disabled = false); d.querySelector('#v-err').textContent = 'No se pudo guardar: ' + (err.message || err); }
+    });
     d.showModal();
   }
 

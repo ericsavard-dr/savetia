@@ -55,17 +55,35 @@ Sin este paso Bianca funciona igual con sus guías y pasos; solo las preguntas l
 
 Bianca solo responde a tutores con sesión y mascotas registradas, y solo con los datos que ese tutor ya ve en su portal. Esos datos se envían a la IA para responder; conviene mencionarlo en los términos de uso de la clínica.
 
-### 5. Tu cuenta de vendedor
+### 5. Cobro de suscripciones con Mercado Pago y transferencia (apagado hasta que se active)
+La clínica elige plan y período (1, 3, 6 o 12 meses) y cómo pagar:
+- **Mercado Pago**: se renueva automáticamente. Mercado Pago cobra lo mismo cada período hasta que la clínica cancele en Tu suscripción. La primera compra deja 3 días de margen para que el plan no se corte mientras se cobra el siguiente.
+- **Transferencia**: paga un período. La clínica ve los datos de la cuenta y un código, y el plan se activa cuando tú confirmas en el Panel del vendedor que llegó.
+
+Si el plan vence, la clínica vuelve a la versión limitada; el administrador ve un aviso desde 7 días antes. SaVetia no emite la boleta o factura de la suscripción: el Panel del vendedor muestra RUT, neto e IVA de cada pago para emitirla.
+
+**Para probarlo sin cobrar** (solo tú ves los botones):
+1. **SQL Editor**: pegar `supabase/pagos.sql` y **Run** (después de `prueba.sql` y `caducar.sql`).
+2. **Edge Functions → Deploy a new function → Via editor**: nombre `pagos`, pegar `supabase/functions/pagos/index.ts` y desplegar con *Verify JWT* desactivado.
+3. **Mercado Pago → Tus integraciones**: crear una aplicación y copiar su Access Token **de prueba**. En sus *Cuentas de prueba*, crear un comprador. En *Webhooks*, poner la dirección `https://wpsmlroumhjwpadnlkvr.supabase.co/functions/v1/pagos?aviso=mp` y marcar los eventos de pagos y de planes y suscripciones: así llegan los cobros de cada renovación.
+4. **Edge Functions → Secrets**: `PAGOS_PRUEBA_CORREOS` (el correo con que administras tu clínica en SaVetia), `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` (la clave secreta de esos avisos), `MP_PRUEBA_PAGADOR` (el correo del comprador de prueba) y `TRANSFERENCIA_DATOS` (banco, tipo y número de cuenta, nombre, RUT y correo). Sin `TRANSFERENCIA_DATOS` no se ofrece la transferencia, y sin `MP_ACCESS_TOKEN` no se ofrece Mercado Pago.
+5. Entrar a la app con ese correo → **Clínica → Ver planes** y pagar con el comprador y una tarjeta de prueba de Mercado Pago. Un pago de prueba sí cambia el plan de esa clínica: usa una clínica de ejemplo.
+
+**Para cobrar de verdad:** publicar primero en `avisos.html` las condiciones de los planes pagados; reemplazar en Secrets `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET` por los de producción (con el mismo Webhook en modo productivo); agregar `PAGOS_MODO` = `produccion`; y poner `MOSTRAR_PLANES = true` en `config.js`. Para dejar de vender, borrar `PAGOS_MODO` y `PAGOS_PRUEBA_CORREOS`. **Eso no detiene las renovaciones ya autorizadas**: se cancelan en Mercado Pago → Suscripciones. Las devoluciones también se hacen en Mercado Pago.
+Los precios están en `planes.js` y en la función `pagos`: se cambian en los dos. Las renovaciones ya autorizadas siguen con el precio que la clínica aceptó.
+La clínica que probó la app y dejó su opinión paga 10% menos en sus primeros 3 meses, en cualquier plan y medio de pago. Se aplica solo, sin códigos: en el pago mensual son los 3 primeros cobros, y en los períodos más largos se descuenta del primero la parte de esos 3 meses.
+
+### 6. Tu cuenta de vendedor
 Crea tu cuenta en la app como cualquier usuario y luego, en **SQL Editor**:
 ```sql
 insert into public.plataforma_admins (usuario) select id from auth.users where email = 'tu@correo.cl';
 ```
 Al entrar verás el panel de clínicas clientes. Si además tienes una clínica, el botón **Ir a mi clínica** te lleva a ella.
 
-### 6. Primer uso
+### 7. Primer uso
 Abrir la app → **Crear una cuenta** → confirmar el correo → **Registra tu clínica**. Luego en **Equipo** invitar a cada persona y pedirle que cree su cuenta con ese mismo correo. Cada profesional entra a Equipo → su nombre → completa horario, RUT, título y dibuja su firma.
 
-### 7. Solo Veterinaria Los Andes: reservas de vetlosandes.cl
+### 8. Solo Veterinaria Los Andes: reservas de vetlosandes.cl
 En el Google Apps Script de reservas:
 1. Reemplazar el código por `supabase/reservas-apps-script.gs`.
 2. **Propiedades del script**: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (clave **service_role / secret**, privada) y `CLINICA_ID` (Supabase → Table Editor → clinicas → id).
@@ -94,13 +112,12 @@ Las recetas y órdenes no se informan al SII (solo boletas y facturas). Próximo
 
 ## Para venderla a otras clínicas (próximos pasos)
 - Nombre y logo definitivos, dominio propio y repositorio propio.
-- Cobro mensual (Mercado Pago / Flow) y plan de prueba.
 - Términos de uso y política de privacidad (Ley 19.628 y Ley 21.719 de datos personales).
 - Publicar en Play Store / App Store (PWABuilder o Capacitor, sin reescribir).
 - WhatsApp automático (API de Meta, cobra por mensaje), inventario, caja y cobros.
 
 ## Archivos
-- `index.html`, `app.js`, `datos.js`, `documentos.js`, `estilos.css`: la app. `local.js`: copia local y sincronización. `diagramas.js`: odontograma y mapa del cuerpo. `bianca.js`: asistente del tutor. `orientacion.js`: pasos por síntomas (los de Miko). `vendedor.js`: panel del vendedor.
+- `index.html`, `app.js`, `datos.js`, `documentos.js`, `estilos.css`: la app. `local.js`: copia local y sincronización. `diagramas.js`: odontograma y mapa del cuerpo. `bianca.js`: asistente del tutor. `orientacion.js`: pasos por síntomas (los de Miko). `vendedor.js`: panel del vendedor. `suscripcion.js`: pantalla y pago de la suscripción.
 - `pruebas/`: prueba automática de trabajo sin señal y sincronización entre dos equipos (servidor falso + Playwright). `verificar.html`, `verificar.js`: verificación pública.
 - `config.js`: conexión a Supabase y nombre del producto.
 - `sw.js`, `manifest.webmanifest`, `iconos/`: instalación y uso sin señal.
