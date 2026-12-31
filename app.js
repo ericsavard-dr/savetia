@@ -237,8 +237,10 @@ async function entrar(usuario) {
       fijarTope: async (id, pacientes) => { const { error } = await sb.rpc('fijar_tope', { p_clinica: id, p_pacientes: pacientes }); if (error) throw error; },
       cambiarClave,
       pagos: async () => { const { data, error } = await sb.rpc('ver_pagos'); if (error) throw error; return data; },
+      confirmarTransferencia: async (pago, recibida) => { const { data, error } = await sb.functions.invoke('pagos', { body: { accion: 'confirmar', pago, recibida } });
+        if (error || !data?.ok) throw new Error((await error?.context?.json?.().catch(() => null))?.error || 'intenta de nuevo'); },
       caducadas: async () => { const { data, error } = await sb.rpc('ver_caducadas'); if (error) throw error; return data; },
-      caducar: async (id, si) => { const { error } = await sb.rpc('caducar_clinica', { p_clinica: id, p_caducar: si }); if (error) throw error; },
+      caducar: async (id, si) => { const { error } = await sb.rpc('caducar_clinica', { p_clinica: id, p_caducar: si }); if (error) throw error; if (si) sb.functions.invoke('pagos', { body: { accion: 'limpiar' } }).catch(() => { }); },   // también termina su renovación automática
       salir: () => sb.auth.signOut().then(() => location.reload()),
       irClinica: yo?.clinica_id ? () => { sessionStorage.setItem('ver-clinica', '1'); entrar(usuario); } : null
     });

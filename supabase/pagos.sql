@@ -1,5 +1,5 @@
--- Pagos de suscripciones con Webpay y Mercado Pago. Correr una vez en Supabase → SQL Editor → Run, después de prueba.sql. Se puede repetir.
--- Crea una tabla y sus funciones. No toca los datos existentes ni activa cobros por sí solo.
+-- Pagos de suscripciones con Mercado Pago y transferencia. Correr una vez en Supabase → SQL Editor → Run, después de prueba.sql. Se puede repetir.
+-- Crea dos tablas y sus funciones. No toca los datos existentes ni activa cobros por sí solo.
 
 -- Cada intento de pago. Los escribe solo la función "pagos" (clave de servicio): la app no puede crear pagos ni activar un plan por su cuenta.
 create table if not exists public.pagos (
@@ -20,9 +20,7 @@ create table if not exists public.pagos (
 );
 alter table public.pagos add column if not exists condiciones text;  -- versión de las condiciones que aceptó quien pagó
 alter table public.pagos add column if not exists revisar text;      -- algo que el dueño de SaVetia debe resolver a mano
-alter table public.pagos add column if not exists medio text not null default 'mercadopago' check (medio in ('mercadopago','webpay'));
-alter table public.pagos add column if not exists webpay_token text unique;
-alter table public.pagos add column if not exists detalle jsonb;     -- comprobante de Webpay: orden, autorización, últimos 4 dígitos, tipo y cuotas
+alter table public.pagos add column if not exists medio text not null default 'mercadopago' check (medio in ('mercadopago','transferencia'));
 create index if not exists pagos_clinica on public.pagos (clinica_id, creado desc);
 alter table public.pagos enable row level security;
 revoke all on public.pagos from public, anon, authenticated;
@@ -32,18 +30,64 @@ drop function if exists public.ver_pagos();
 drop policy if exists "admin ve sus pagos" on public.pagos;
 create policy "admin ve sus pagos" on public.pagos for select to authenticated using (clinica_id = public.mi_clinica() and public.es_admin());
 
--- Aplica lo que informó Mercado Pago o Webpay de un pago (p_mp es su número). Todo o nada, y repetirlo no suma vigencia dos veces.
+-- Renovación automática: una suscripción de Mercado Pago, que guarda la tarjeta y cobra cada período hasta que se cancele.
+-- iniciada: aún no la autoriza · activa · fallida: Mercado Pago la detuvo por falta de pago · cancelando: falta avisar a Mercado Pago · cancelada.
+create table if not exists public.suscripciones (
+  id uuid primary key default gen_random_uuid(),
+  clinica_id uuid not null references public.clinicas(id) on delete cascade,
+  usuario uuid references auth.users(id) on delete set null,
+  plan text not null check (plan in ('Básico','Profesional','Clínica plus')),
+  meses int not null check (meses in (1,3,6,12)),
+  neto int not null, total int not null,   -- lo que se autorizó cobrar cada período
+  estado text not null default 'iniciada' check (estado in ('iniciada','activa','fallida','cancelando','cancelada')),
+  prueba boolean not null default false,
+  condiciones text,
+  mp_id text unique,                       -- número de la suscripción en Mercado Pago
+  proximo date,                            -- próximo cobro
+  creado timestamptz not null default now(), cancelada_en timestamptz
+);
+create index if not exists suscripciones_clinica on public.suscripciones (clinica_id, creado desc);
+alter table public.suscripciones enable row level security;   -- sin políticas: la app no la lee ni la escribe directamente
+revoke all on public.suscripciones from public, anon, authenticated;
+grant all on public.suscripciones to service_role;
+alter table public.pagos add column if not exists suscripcion_id uuid references public.suscripciones(id) on delete set null;
+
+-- La renovación de mi clínica, para mostrarla en Tu suscripción. Solo su administrador. Se cancela por la función "pagos", que avisa a Mercado Pago.
+drop function if exists public.mi_renovacion();
+create function public.mi_renovacion() returns table (plan text, meses int, total int, estado text, proximo date, pagada boolean, rechazado boolean)
+language sql stable security definer set search_path = '' as $$
+  select s.plan, s.meses, s.total, s.estado, s.proximo,
+    exists (select 1 from public.pagos g where g.suscripcion_id = s.id and g.estado = 'aprobado'),
+    coalesce((select g.estado = 'rechazado' from public.pagos g where g.suscripcion_id = s.id order by g.creado desc limit 1), false)
+  from public.suscripciones s
+  where public.es_admin() and s.clinica_id = public.mi_clinica() and s.estado in ('activa','fallida','cancelando') order by s.creado desc limit 1;
+$$;
+revoke all on function public.mi_renovacion() from public, anon;
+grant execute on function public.mi_renovacion() to authenticated;
+
+-- A una clínica caducada no se le sigue cobrando.
+create or replace function public.caducada_sin_renovacion() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.suscripciones s set estado = 'cancelando', cancelada_en = now() where s.clinica_id = new.clinica_id and s.estado not in ('cancelando','cancelada');
+  return new;
+end $$;
+revoke all on function public.caducada_sin_renovacion() from public, anon, authenticated;
+create or replace trigger caducada_sin_renovacion after insert on public.caducadas for each row execute function public.caducada_sin_renovacion();
+
+-- Aplica lo que informó Mercado Pago de un pago, o la transferencia que confirmó el vendedor (p_mp es su número). Todo o nada, y repetirlo no suma vigencia dos veces.
 create or replace function public.aplicar_pago(p_pago uuid, p_mp text, p_estado text, p_monto numeric, p_moneda text, p_real boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-  g public.pagos; c public.clinicas;
+  g public.pagos; c public.clinicas; s public.suscripciones;
   hoy date := (now() at time zone 'America/Santiago')::date;
   quedan int := 0; anterior numeric; hasta date; donde text;
 begin
   select * into g from public.pagos where id = p_pago for update;
   if not found then return jsonb_build_object('estado', 'desconocido'); end if;
 
-  donde := case g.medio when 'webpay' then 'Webpay' else 'Mercado Pago' end;
+  select * into s from public.suscripciones x where x.id = g.suscripcion_id;
+  donde := case g.medio when 'transferencia' then 'transferencia' else 'Mercado Pago' end;
 
   if p_estado in ('refunded', 'charged_back') then
     update public.pagos set revisar = 'Se devolvió el pago ' || p_mp || ' de ' || donde || '. Decide si corresponde cambiar el plan.',
@@ -73,9 +117,17 @@ begin
       end if;
     end if;
     hasta := (hoy + quedan + make_interval(months => g.meses))::date;
+    -- La primera compra con renovación deja 3 días de margen, para que el plan no se corte mientras se cobra el período siguiente.
+    if s.id is not null and not exists (select 1 from public.pagos a where a.suscripcion_id = s.id and a.estado in ('aprobado', 'anulado')) then hasta := hasta + 3; end if;
     update public.clinicas set plan = g.plan, plan_hasta = hasta where id = c.id;
     delete from public.pruebas x where x.clinica_id = c.id;   -- deja de regir el tope de la prueba
     update public.pagos set estado = 'aprobado', mp_pago = p_mp, pagado_en = now(), plan_hasta = hasta where id = g.id;
+    -- La compra más reciente manda: termina las renovaciones anteriores. La función "pagos" avisa enseguida a Mercado Pago.
+    if s.id is null or s.estado not in ('cancelando', 'cancelada') then
+      update public.suscripciones x set estado = 'cancelando', cancelada_en = now()
+        where x.clinica_id = g.clinica_id and x.id is distinct from s.id and x.creado < coalesce(s.creado, g.creado) and x.estado not in ('cancelando', 'cancelada');
+      update public.suscripciones x set estado = 'activa' where x.id = s.id;
+    end if;
     return jsonb_build_object('estado', 'aprobado', 'hasta', hasta);
   end if;
 
@@ -88,16 +140,37 @@ end $$;
 revoke all on function public.aplicar_pago(uuid, text, text, numeric, text, boolean) from public, anon, authenticated;
 grant execute on function public.aplicar_pago(uuid, text, text, numeric, text, boolean) to service_role;
 
+-- Un cobro de la renovación automática: lo anota la primera vez que Mercado Pago lo informa y lo aplica como cualquier pago.
+create or replace function public.cobro_suscripcion(p_suscripcion uuid, p_mp text, p_estado text, p_monto numeric, p_moneda text, p_real boolean, p_fecha timestamptz) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare s public.suscripciones; g public.pagos;
+begin
+  select * into s from public.suscripciones x where x.id = p_suscripcion for update;
+  if not found then return jsonb_build_object('estado', 'desconocido'); end if;
+  select * into g from public.pagos x where x.mp_pago = p_mp;
+  if not found then
+    insert into public.pagos (clinica_id, usuario, plan, meses, neto, total, prueba, condiciones, suscripcion_id, mp_pago)
+      values (s.clinica_id, s.usuario, s.plan, s.meses, s.neto, s.total, s.prueba, s.condiciones, s.id, p_mp) returning * into g;
+  end if;
+  if p_estado = 'approved' and g.estado in ('pendiente', 'rechazado') and s.estado in ('cancelando', 'cancelada') and coalesce(p_fecha, now()) > s.cancelada_en then
+    update public.pagos set revisar = 'Mercado Pago cobró una renovación que ya estaba cancelada. Devuelve el pago ' || p_mp || '.' where id = g.id;
+    return jsonb_build_object('estado', 'revisar');
+  end if;
+  return public.aplicar_pago(g.id, p_mp, p_estado, p_monto, p_moneda, p_real);
+end $$;
+revoke all on function public.cobro_suscripcion(uuid, text, text, numeric, text, boolean, timestamptz) from public, anon, authenticated;
+grant execute on function public.cobro_suscripcion(uuid, text, text, numeric, text, boolean, timestamptz) to service_role;
+
 -- Pagos de todas las clínicas, para el Panel del vendedor: solo el dueño de SaVetia.
 create or replace function public.ver_pagos()
-returns table (creado timestamptz, pagado_en timestamptz, clinica text, rut text, plan text, meses int, neto int, total int, estado text, prueba boolean, plan_hasta date, revisar text, medio text)
+returns table (id uuid, creado timestamptz, pagado_en timestamptz, clinica text, rut text, plan text, meses int, neto int, total int, estado text, prueba boolean, plan_hasta date, revisar text, medio text, automatico boolean)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not exists (select 1 from public.plataforma_admins a where a.usuario = auth.uid()) then raise exception 'Sin permiso'; end if;
-  return query select g.creado, g.pagado_en, c.nombre, c.rut, g.plan, g.meses, g.neto, g.total, g.estado, g.prueba, g.plan_hasta, g.revisar, g.medio
+  return query select g.id, g.creado, g.pagado_en, c.nombre, c.rut, g.plan, g.meses, g.neto, g.total, g.estado, g.prueba, g.plan_hasta, g.revisar, g.medio, g.suscripcion_id is not null
     from public.pagos g join public.clinicas c on c.id = g.clinica_id
-    where g.estado <> 'pendiente' or g.revisar is not null
-    order by (g.revisar is null), coalesce(g.pagado_en, g.creado) desc limit 200;
+    where g.estado <> 'pendiente' or g.revisar is not null or g.medio = 'transferencia'
+    order by (g.revisar is null), (g.estado <> 'pendiente'), coalesce(g.pagado_en, g.creado) desc limit 200;
 end $$;
 revoke all on function public.ver_pagos() from public, anon;
 grant execute on function public.ver_pagos() to authenticated;
