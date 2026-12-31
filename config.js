@@ -19,3 +19,6 @@ export const VERSION_LEGAL = '1.0';
 // Ventas: a dónde llegan las clínicas que quieren un plan pagado (WhatsApp con código de país, sin +; o un correo).
 export const VENTAS_WHATSAPP = '56996782690';
 export const VENTAS_CORREO = 'savetia.app@gmail.com';
+
+// Etiqueta con el fuego en el plan Profesional. Cambiar a 'Más solicitado' cuando de verdad sea el más vendido.
+export const ETIQUETA_PROFESIONAL = 'Recomendado';
