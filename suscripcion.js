@@ -12,8 +12,7 @@ const dia = f => new Date(f + 'T12:00').toLocaleDateString('es-CL');
 const cada = m => m === 1 ? 'cada mes' : `cada ${m} meses`;
 const diasPara = f => Math.round((new Date(f + 'T12:00') - new Date(new Date().toLocaleDateString('sv-SE') + 'T12:00')) / 864e5);
 
-const MEDIOS = { automatico: ['Mercado Pago con renovación automática', 'Se cobra sola cada período. La cancelas cuando quieras'],
-  mercadopago: ['Mercado Pago, solo este período', 'Tarjeta o saldo de tu cuenta'], transferencia: ['Transferencia, solo este período', 'Tu plan se activa cuando confirmemos que llegó'] };
+const MEDIOS = { mercadopago: ['Mercado Pago', 'Tarjeta o saldo de tu cuenta'], transferencia: ['Transferencia', 'Tu plan se activa cuando confirmemos que llegó'] };
 export const codigoTransferencia = id => 'SV-' + id.slice(0, 6).toUpperCase();   // va en el comentario de la transferencia y en el Panel del vendedor
 
 // h: { db, sb, yo, clinica (con set), plan(), pruebaCompleta(), esc, dialogo, avisar, mostrar }
@@ -47,22 +46,21 @@ export function crearSuscripcion(h) {
     dialogo(`<h2>Confirma tu suscripción</h2>
       <div class="tarjeta resumen-pago"><p><span>Plan ${esc(plan)} · ${periodo.corto}</span><span>${pesos(neto)}</span></p><p><span>IVA (19%)</span><span>${pesos(total - neto)}</span></p>
         <p class="total"><span>Total a pagar hoy</span><span>${pesos(total)}</span></p></div>
-      <form id="f-pago"><fieldset class="medios"><legend>¿Cómo quieres pagar?</legend>${medios.map((m, i) => `<label><input type="radio" name="medio" value="${m}" required${i ? '' : ' checked'}><span><b>${MEDIOS[m][0]}</b><span class="sutil">${MEDIOS[m][1]}</span></span></label>`).join('')}</fieldset>
-      <ul class="condiciones"><li data-si="automatico"><b>Hoy pagas ${pesos(total)}. Después Mercado Pago cobrará ${pesos(total)} ${cada(meses)} a la misma tarjeta o cuenta, hasta que canceles.</b></li>
-        <li data-si="automatico">Puedes cancelar cuando quieras en Tu suscripción, sin costo. Tu plan sigue hasta la fecha ya pagada.</li>
-        <li data-si="mercadopago transferencia">Es un pago único por ${meses === 1 ? 'un mes' : meses + ' meses'}. No se renueva ni se cobra solo.</li>
-        <li data-si="transferencia">En el paso siguiente ves los datos de la cuenta y un código para el comentario. Tu plan se activa cuando confirmemos que llegó, no de inmediato.</li>
+      <form id="f-pago"><fieldset class="medios"><legend>¿Cómo quieres pagar?</legend>${medios.map(m => `<label><input type="radio" name="medio" value="${m}" required><span><b>${MEDIOS[m][0]}</b><span class="sutil">${MEDIOS[m][1]}</span></span></label>`).join('')}</fieldset>
+      <ul class="condiciones">
+        <li data-si="transferencia">Pagas ${meses === 1 ? 'un mes' : meses + ' meses'}. En el paso siguiente ves los datos de la cuenta y un código para el comentario. Tu plan se activa cuando confirmemos que llegó, no de inmediato.</li>
         ${actual?.estado === 'activa' ? '<li>Este pago reemplaza tu renovación automática actual, que dejará de cobrarse.</li>' : ''}
         ${quedan ? `<li>${c.plan === plan || h.pruebaCompleta() ? 'Los días que te quedan se suman al nuevo período.' : 'Los días que te quedan se convierten en días del nuevo plan, según el precio de cada uno.'}</li>` : ''}
         <li>Si el plan vence sin renovarse, la clínica vuelve a la versión limitada. Tus datos se conservan.</li>
-        <li data-si="automatico mercadopago">Pagas en el sitio de Mercado Pago. SaVetia no ve ni guarda los datos de tu tarjeta.</li></ul>
-      <label class="check"><input type="checkbox" name="acepta" required> <span><span data-si="automatico">Autorizo el cobro automático de ${pesos(total)} ${cada(meses)}. </span>Acepto estas condiciones y los <a href="avisos.html#terminos" target="_blank" rel="noopener">Términos de uso</a>.</span></label>
+        <li data-si="mercadopago">Pagas en el sitio de Mercado Pago. SaVetia no ve ni guarda los datos de tu tarjeta.</li></ul>
+      <p class="letra-chica" data-si="mercadopago">Se renueva automáticamente: hoy pagas ${pesos(total)} y Mercado Pago cobrará ${pesos(total)} ${cada(meses)} hasta que canceles. Cancelas cuando quieras en Tu suscripción, sin costo, y tu plan sigue hasta la fecha pagada.</p>
+      <label class="check" data-si="mercadopago transferencia"><input type="checkbox" name="acepta" required> <span>Acepto estas condiciones<span data-si="mercadopago">, la renovación automática</span> y los <a href="avisos.html#terminos" target="_blank" rel="noopener">Términos de uso</a>.</span></label>
       <p class="sutil" id="pago-error" role="alert"></p>
       <div class="acciones"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn"></button></div></form>`, d => {
       const f = d.querySelector('#f-pago');
       const ajustar = () => { const medio = f.medio.value;
         d.querySelectorAll('[data-si]').forEach(x => { x.hidden = !x.dataset.si.split(' ').includes(medio); });
-        f.querySelector('.btn:not(.sec)').textContent = medio === 'transferencia' ? 'Ver datos para transferir' : `Pagar ${pesos(total)}`;
+        f.querySelector('.btn:not(.sec)').textContent = medio === 'transferencia' ? 'Ver datos para transferir' : !medio ? 'Continuar' : `Pagar ${pesos(total)}`;
         f.acepta.checked = false; };   // lo aceptado depende de la opción
       f.querySelectorAll('[name=medio]').forEach(x => x.onchange = ajustar); ajustar();
       f.onsubmit = async e => {
@@ -147,13 +145,13 @@ export function crearSuscripcion(h) {
     el.querySelector('#cancelar-renovacion')?.addEventListener('click', () => cancelar(p !== 'Prueba' && c.plan_hasta));
     el.querySelector('#plan-demo')?.addEventListener('change', e => { localStorage.setItem('savetia-plan-demo', e.target.value); h.mostrar(); });
     if (!enLinea()) return;
-    const { data: todos } = await h.sb.from('pagos').select('id, creado, plan, meses, total, estado, plan_hasta, prueba, medio, mp_pago, suscripcion_id').or('estado.neq.pendiente,medio.eq.transferencia').order('creado', { ascending: false }).limit(12).then(x => x, () => ({}));
+    const { data: todos } = await h.sb.from('pagos').select('id, creado, plan, meses, total, estado, plan_hasta, prueba, medio, mp_pago').or('estado.neq.pendiente,medio.eq.transferencia').order('creado', { ascending: false }).limit(12).then(x => x, () => ({}));
     const porTransferir = todos?.find(x => x.estado === 'pendiente'), pagos = todos?.filter(x => x.estado !== 'pendiente');
     if (porTransferir) { const caja = el.querySelector('#por-transferir'); caja.innerHTML = tarjetaTransferencia(porTransferir);
       caja.querySelector('#anular-transferencia').onclick = async e => { e.target.disabled = true;
         try { await llamar('anular'); h.mostrar(); } catch (err) { e.target.disabled = false; avisar(err.message, true); } }; }
     if (pagos?.length) el.querySelector('#mis-pagos').innerHTML = `<h2>Tus pagos</h2><div class="lista">${pagos.map(x => `<div class="item"><span class="crece"><b>Plan ${esc(x.plan)} · ${x.meses} ${x.meses === 1 ? 'mes' : 'meses'}</b>
-      <span class="sutil">${new Date(x.creado).toLocaleDateString('es-CL')} · ${pesos(x.total)} IVA incl.${x.estado === 'aprobado' && x.plan_hasta ? ' · vigente hasta ' + dia(x.plan_hasta) : ''}${x.prueba ? ' · prueba, sin cobro real' : ''}<br>${x.medio === 'transferencia' ? 'Transferencia ' + codigoTransferencia(x.id) : `Mercado Pago${x.suscripcion_id ? ', renovación automática' : ''}${x.mp_pago ? ' · pago ' + esc(x.mp_pago) : ''}`}</span></span>
+      <span class="sutil">${new Date(x.creado).toLocaleDateString('es-CL')} · ${pesos(x.total)} IVA incl.${x.estado === 'aprobado' && x.plan_hasta ? ' · vigente hasta ' + dia(x.plan_hasta) : ''}${x.prueba ? ' · prueba, sin cobro real' : ''}<br>${x.medio === 'transferencia' ? 'Transferencia ' + codigoTransferencia(x.id) : `Mercado Pago${x.mp_pago ? ' · pago ' + esc(x.mp_pago) : ''}`}</span></span>
       <span class="chip ${x.estado === 'aprobado' ? 'confirmada' : 'cancelada'}">${({ aprobado: 'Pagado', rechazado: 'Rechazado', anulado: 'Devuelto' })[x.estado]}</span></div>`).join('')}</div>`;
   }
 

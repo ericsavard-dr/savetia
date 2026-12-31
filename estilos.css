@@ -517,5 +517,6 @@ input.codigo{font-size:26px;letter-spacing:.3em;text-align:center}
 .medios input{width:auto;flex:none;margin:0}.medios b,.medios .sutil{display:block}
 .resumen-pago p{display:flex;justify-content:space-between;gap:12px;margin:0 0 8px}
 .resumen-pago .total{margin:0;padding-top:10px;border-top:1px solid var(--borde);font-size:18px;font-weight:700}
+.letra-chica{font-size:12.5px;line-height:1.45;margin:0 0 10px}
 .condiciones{padding-left:20px;font-size:14px;line-height:1.5}
 @media(max-width:520px){.periodos{display:grid;grid-template-columns:1fr 1fr;border-radius:var(--radio)}}

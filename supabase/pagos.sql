@@ -12,7 +12,6 @@ create table if not exists public.pagos (
   total int not null,                -- CLP con IVA, lo que se cobra
   estado text not null default 'pendiente' check (estado in ('pendiente','aprobado','rechazado','anulado')),
   prueba boolean not null default false,
-  mp_preferencia text,
   mp_pago text unique,
   plan_hasta date,                   -- vigencia que dejó este pago al aprobarse
   creado timestamptz not null default now(),
@@ -163,11 +162,11 @@ grant execute on function public.cobro_suscripcion(uuid, text, text, numeric, te
 
 -- Pagos de todas las clínicas, para el Panel del vendedor: solo el dueño de SaVetia.
 create or replace function public.ver_pagos()
-returns table (id uuid, creado timestamptz, pagado_en timestamptz, clinica text, rut text, plan text, meses int, neto int, total int, estado text, prueba boolean, plan_hasta date, revisar text, medio text, automatico boolean)
+returns table (id uuid, creado timestamptz, pagado_en timestamptz, clinica text, rut text, plan text, meses int, neto int, total int, estado text, prueba boolean, plan_hasta date, revisar text, medio text)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not exists (select 1 from public.plataforma_admins a where a.usuario = auth.uid()) then raise exception 'Sin permiso'; end if;
-  return query select g.id, g.creado, g.pagado_en, c.nombre, c.rut, g.plan, g.meses, g.neto, g.total, g.estado, g.prueba, g.plan_hasta, g.revisar, g.medio, g.suscripcion_id is not null
+  return query select g.id, g.creado, g.pagado_en, c.nombre, c.rut, g.plan, g.meses, g.neto, g.total, g.estado, g.prueba, g.plan_hasta, g.revisar, g.medio
     from public.pagos g join public.clinicas c on c.id = g.clinica_id
     where g.estado <> 'pendiente' or g.revisar is not null or g.medio = 'transferencia'
     order by (g.revisar is null), (g.estado <> 'pendiente'), coalesce(g.pagado_en, g.creado) desc limit 200;

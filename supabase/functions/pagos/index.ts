@@ -1,7 +1,7 @@
 // Función "pagos" (Supabase Edge Function): cobro de suscripciones de SaVetia con Mercado Pago o transferencia.
 //  - "estado": ¿con qué medios puede pagar esta persona desde la app? La app muestra los botones de pago solo si sí.
-//  - "crear": calcula el precio AQUÍ (nunca el que manda la app) y anota el intento. Con renovación automática crea una suscripción
-//    de Mercado Pago, que cobra sola cada período; sin ella, un pago único o una transferencia por confirmar.
+//  - "crear": calcula el precio AQUÍ (nunca el que manda la app) y anota el intento: una suscripción de Mercado Pago,
+//    que cobra sola cada período hasta que se cancele, o una transferencia por confirmar.
 //  - "revisar": consulta los pagos en espera y la renovación de la clínica. Sirve aunque el aviso no llegue.
 //  - "cancelar": termina la renovación automática en Mercado Pago. "anular": descarta una transferencia que no se hará.
 //  - "confirmar": el dueño de SaVetia dice si una transferencia llegó. "limpiar": termina en Mercado Pago lo que quedó por cancelar.
@@ -57,7 +57,7 @@ async function quien(req: Request) {
   return { id: user.id, correo: user.email || '', clinica: p.clinica_id as string };
 }
 const mediosDe = (correo: string) => PRUEBA && !CORREOS_PRUEBA.includes(correo.toLowerCase()) ? []
-  : [...(MP_TOKEN && (PRUEBA || !MP_TOKEN.startsWith('TEST-')) ? ['automatico', 'mercadopago'] : []), ...(TRANSFERENCIA ? ['transferencia'] : [])];
+  : [...(MP_TOKEN && (PRUEBA || !MP_TOKEN.startsWith('TEST-')) ? ['mercadopago'] : []), ...(TRANSFERENCIA ? ['transferencia'] : [])];
 
 async function crear(req: Request, cuerpo: any) {
   const yo = await quien(req);
@@ -70,34 +70,16 @@ async function crear(req: Request, cuerpo: any) {
   const neto = precio * meses, total = Math.round(neto * 1.19);
   // Si la app quedó con precios antiguos, no se cobra algo distinto de lo que la persona vio.
   if (Number(cuerpo.total) !== total) return falla('Los precios cambiaron. Cierra y vuelve a abrir la app para verlos.', 409);
-  const { data: clinica, error: e1 } = await admin.from('clinicas').select('nombre, plan, plan_hasta').eq('id', yo.clinica).single();
+  const { data: clinica, error: e1 } = await admin.from('clinicas').select('plan, plan_hasta').eq('id', yo.clinica).single();
   if (e1) throw e1;
   if (clinica.plan !== 'Prueba' && !clinica.plan_hasta) return falla('Tu plan no tiene fecha de término: no necesitas pagar.', 409);
   const datos = { clinica_id: yo.clinica, usuario: yo.id, plan, meses, neto, total, prueba: PRUEBA, condiciones: String(cuerpo.condiciones).slice(0, 40) };
-  if (medio === 'automatico') return await suscribir(yo.correo, datos);
-  if (medio === 'transferencia') {
-    const { data: ya } = await admin.from('pagos').select('id').eq('clinica_id', yo.clinica).eq('medio', 'transferencia').eq('estado', 'pendiente').limit(1);
-    if (ya?.length) return falla('Ya tienes una transferencia por confirmar. Si elegiste mal, descártala en Tu suscripción y elige de nuevo.', 409);
-  }
-  const { data: pago, error } = await admin.from('pagos').insert({ ...datos, medio }).select('id').single();
+  if (medio === 'mercadopago') return await suscribir(yo.correo, datos);
+  const { data: ya } = await admin.from('pagos').select('id').eq('clinica_id', yo.clinica).eq('medio', 'transferencia').eq('estado', 'pendiente').limit(1);
+  if (ya?.length) return falla('Ya tienes una transferencia por confirmar. Si elegiste mal, descártala en Tu suscripción y elige de nuevo.', 409);
+  const { error } = await admin.from('pagos').insert({ ...datos, medio });
   if (error) throw error;
-  if (medio === 'transferencia') return json({ ok: true });
-  const r = await mp('/checkout/preferences', { method: 'POST', body: JSON.stringify({
-    items: [{ id: `savetia-${meses}`, title: `SaVetia plan ${plan} · pago ${PERIODO[meses]}`, description: `${clinica.nombre} · ${meses} ${meses === 1 ? 'mes' : 'meses'} (IVA incluido)`,
-      quantity: 1, currency_id: 'CLP', unit_price: total }],
-    payer: { email: yo.correo },
-    external_reference: pago.id,
-    statement_descriptor: 'SAVETIA',
-    notification_url: `${URL_SB}/functions/v1/pagos?aviso=mp`,
-    // Sin "#": Mercado Pago agrega sus propios datos al final de la dirección. La app lleva a la pantalla que corresponde.
-    back_urls: { success: APP + '?pago=ok', pending: APP + '?pago=pendiente', failure: APP + '?pago=error' },
-    auto_return: 'approved',
-    expires: true, expiration_date_to: new Date(Date.now() + 48 * 3600e3).toISOString()
-  }) });
-  if (!r.ok) { console.error('Mercado Pago, crear:', r.status, await r.text()); return falla('Mercado Pago no respondió. Intenta de nuevo en un momento.', 502); }
-  const pref = await r.json();
-  await admin.from('pagos').update({ mp_preferencia: pref.id }).eq('id', pago.id);
-  return json({ ok: true, url: pref.init_point });
+  return json({ ok: true });
 }
 
 // Renovación automática. Mercado Pago guarda la tarjeta y cobra el mismo monto cada período, partiendo hoy.
@@ -206,29 +188,18 @@ async function anular(req: Request) {
 }
 
 // Aplica un pago tal como lo informa Mercado Pago (respuesta de su API, nunca lo que llega en el aviso).
-// Su referencia es la de un pago único o la de una renovación.
-async function aplicar(p: any, susc?: string) {
-  const ref = susc || p.external_reference || '';
-  if (!/^[0-9a-f-]{36}$/i.test(ref) || p.operation_type === 'card_validation') return { estado: 'desconocido' };
-  const datos = { p_mp: String(p.id), p_estado: p.status, p_monto: p.transaction_amount, p_moneda: p.currency_id, p_real: p.live_mode === true };
-  let { data, error } = susc ? { data: { estado: 'desconocido' }, error: null } : await admin.rpc('aplicar_pago', { p_pago: ref, ...datos });
-  if (!error && data?.estado === 'desconocido') ({ data, error } = await admin.rpc('cobro_suscripcion', { p_suscripcion: ref, ...datos, p_fecha: p.date_approved || null }));
+// La referencia es la de la suscripción.
+async function aplicar(p: any, susc = String(p.external_reference || '')) {
+  if (!/^[0-9a-f-]{36}$/i.test(susc) || p.operation_type === 'card_validation') return;
+  const { error } = await admin.rpc('cobro_suscripcion', { p_suscripcion: susc, p_mp: String(p.id), p_estado: p.status,
+    p_monto: p.transaction_amount, p_moneda: p.currency_id, p_real: p.live_mode === true, p_fecha: p.date_approved || null });
   if (error) throw error;
-  return data;
 }
 
 async function revisar(req: Request) {
   const yo = await quien(req);
   if (!yo) return json({ ok: true, estado: null });
   const desde = new Date(Date.now() - 4 * 864e5).toISOString();
-  const { data: abiertos, error } = await admin.from('pagos').select('id').eq('clinica_id', yo.clinica).eq('medio', 'mercadopago').is('suscripcion_id', null).in('estado', ['pendiente', 'rechazado'])
-    .gte('creado', desde).order('creado', { ascending: false }).limit(5);
-  if (error) throw error;
-  for (const g of MP_TOKEN ? abiertos || [] : []) {
-    const r = await mp('/v1/payments/search?external_reference=' + g.id);
-    if (!r.ok) { console.error('Mercado Pago, buscar:', r.status, await r.text()); continue; }
-    for (const p of (await r.json()).results || []) await aplicar(p);
-  }
   const { data: suscs } = await admin.from('suscripciones').select(SUSC + ', creado').eq('clinica_id', yo.clinica).neq('estado', 'cancelada').order('creado', { ascending: false }).limit(5);
   let autorizada = '';   // la más nueva que ya autorizó, aunque Mercado Pago todavía no cobre
   for (const s of (suscs || []) as unknown as (Susc & { creado: string })[])

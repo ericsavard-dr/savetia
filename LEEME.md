@@ -57,9 +57,8 @@ Bianca solo responde a tutores con sesión y mascotas registradas, y solo con lo
 
 ### 5. Cobro de suscripciones con Mercado Pago y transferencia (apagado hasta que se active)
 La clínica elige plan y período (1, 3, 6 o 12 meses) y cómo pagar:
-- **Mercado Pago con renovación automática**: Mercado Pago cobra lo mismo cada período hasta que la clínica cancele en Tu suscripción. La primera compra deja 3 días de margen para que el plan no se corte mientras se cobra el siguiente.
-- **Mercado Pago, solo este período**: el plan se activa solo al aprobarse el pago.
-- **Transferencia, solo este período**: la clínica ve los datos de la cuenta y un código. El plan se activa cuando tú confirmas en el Panel del vendedor que llegó.
+- **Mercado Pago**: se renueva automáticamente. Mercado Pago cobra lo mismo cada período hasta que la clínica cancele en Tu suscripción. La primera compra deja 3 días de margen para que el plan no se corte mientras se cobra el siguiente.
+- **Transferencia**: paga un período. La clínica ve los datos de la cuenta y un código, y el plan se activa cuando tú confirmas en el Panel del vendedor que llegó.
 
 Si el plan vence, la clínica vuelve a la versión limitada; el administrador ve un aviso desde 7 días antes. SaVetia no emite la boleta o factura de la suscripción: el Panel del vendedor muestra RUT, neto e IVA de cada pago para emitirla.
 
