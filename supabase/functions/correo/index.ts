@@ -6,6 +6,7 @@
 //    La llama la app con la sesión del usuario. Responde a: savetia.app@gmail.com.
 // Variables (Edge Functions > Secrets): RESEND_API_KEY, CORREO_REMITENTE ("Agenda Vet <avisos@tudominio.cl>"), CRON_SECRET.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { correoCita } from './recordatorio.js';
 
 const URL_SB = Deno.env.get('SUPABASE_URL')!;
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -80,10 +81,10 @@ async function recordatorios() {
     const ini = new Date(c.inicio), cuando = `${fechaLarga(ini, cl.zona)} a las ${hora(ini, cl.zona)}`;
     try {
       if (correoOk(c.correo)) {
-        await enviar({ para: [c.correo], nombre: cl.nombre, responder: cl.correo,
-          asunto: `Recordatorio: hora de ${c.mascota || 'tu mascota'} · ${cl.nombre}`,
-          texto: `Hola${c.tutor_nombre ? ' ' + c.tutor_nombre : ''},\n\nTe recordamos la hora de ${c.mascota || 'tu mascota'} con ${c.veterinario} el ${cuando}.\n\n` +
-            `Si no puedes asistir, avísanos respondiendo este correo${cl.telefono ? ' o al ' + cl.telefono : ''}.` + pie(cl) });
+        // Botones para confirmar, cambiar o anular. Si el enlace falla, el recordatorio sale igual, sin botones.
+        const { data: enlace, error: sinEnlace } = await admin.rpc('enlace_cita', { p_cita: c.id });
+        if (sinEnlace) console.error('enlace', c.id, sinEnlace.message);
+        await enviar({ para: [c.correo], nombre: cl.nombre, responder: cl.correo, ...correoCita({ c, cl, cuando, enlace: sinEnlace ? null : enlace, app: APP, pie: pie(cl) }) });
         enviados++;
       }
       const vet = (equipo || []).find((p: any) => p.clinica_id === c.clinica_id && p.agenda_nombre === c.veterinario);

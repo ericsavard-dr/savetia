@@ -44,6 +44,7 @@ const COMUNES = [
 const AGENDA = T('Agenda y citas',
   'Elige día, semana o mes. Filtra por veterinario con los botones de arriba.',
   '<b>+ Nueva cita</b> o toca una hora libre. Busca el paciente o créalo en el momento.',
+  'El recordatorio por correo sale 24 horas antes y trae un botón para confirmar. Si el tutor lo toca, la cita pasa sola a <b>Confirmada</b>.',
   'Toca una cita para confirmarla, moverla, anularla, mandar el recordatorio por WhatsApp o abrir la ficha.',
   'Las reservas de la página web llegan marcadas como <b>Web</b>. El aviso naranjo muestra las horas pedidas desde el portal.',
   '<b>Reservas en línea</b> (Clínica, solo el administrador): los tutores eligen una hora libre y queda en la agenda al instante. También pueden anularla o cambiarla hasta el plazo que definas, y la agenda te avisa. Si aparece <b>Tope de hora</b>, hay dos citas juntas: mueve una y avisa al tutor.');
