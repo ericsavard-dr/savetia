@@ -22,11 +22,11 @@ export const precioMes = (plan, meses = 1) => PRECIO_MES[plan]?.[meses] ?? PRECI
 export const totalPeriodo = (plan, meses) => precioMes(plan, meses) * meses;
 // El precio se guarda con IVA y el neto sale del total: al revés, con netos redondeados, no siempre se llega al precio publicado.
 export const netoDe = total => Math.round(total / 1.19);
-// 10% menos en los primeros 3 meses para la clínica que probó la app y dejó su opinión. Lo decide el servidor (función "pagos"), sin códigos.
+// 20% menos en los primeros 3 meses para la clínica que probó la app y dejó su opinión. Lo decide el servidor (función "pagos"), sin códigos.
 let mesesDescuento = 0;
 export const fijarDescuento = n => { mesesDescuento = Number(n) || 0; };
 export function aPagar(plan, meses) {   // igual que precioDe en supabase/functions/pagos
-  const lista = totalPeriodo(plan, meses), descuento = Math.round(precioMes(plan, meses) * Math.min(mesesDescuento, meses) / 10), total = lista - descuento;
+  const lista = totalPeriodo(plan, meses), descuento = Math.round(precioMes(plan, meses) * Math.min(mesesDescuento, meses) / 5), total = lista - descuento;
   return { lista, descuento, neto: netoDe(total), total, siempre: lista, cobros: !descuento ? 0 : meses === 1 ? mesesDescuento : 1 };
 }
 export const ahorro = (plan, meses) => Math.round((1 - precioMes(plan, meses) / precioMes(plan, 1)) * 100);
@@ -103,7 +103,7 @@ export function tarjetasPlanes(actual, necesario, clinica, meses = 12, pagar = f
     </div>`;
   };
   // Siempre en este orden: activarPeriodos reemplaza el selector y las tarjetas al cambiar de período.
-  return `<div class="lanzamiento"><b>PRECIO LANZAMIENTO</b>${mesesDescuento && pagar ? `<span>Gracias por tu opinión: tienes <b>10% de descuento en ${mesesDescuento === 3 ? 'los primeros 3 meses' : mesesDescuento === 2 ? 'los próximos 2 meses' : 'el próximo mes'}</b>. Se aplica solo al pagar.</span>` : !actual || actual === 'Prueba' ? '<span>Prueba SaVetia, deja tu opinión y paga <b>10% menos los primeros 3 meses</b>, en cualquier plan. <a href="#/opinion" data-cerrar>Dar mi opinión</a></span>' : ''}</div>
+  return `<div class="lanzamiento"><b>PRECIO LANZAMIENTO</b>${mesesDescuento && pagar ? `<span>Gracias por tu opinión: tienes <b>20% de descuento en ${mesesDescuento === 3 ? 'los primeros 3 meses' : mesesDescuento === 2 ? 'los próximos 2 meses' : 'el próximo mes'}</b>. Se aplica solo al pagar.</span>` : !actual || actual === 'Prueba' ? '<span>Prueba SaVetia, deja tu opinión y paga <b>20% menos los primeros 3 meses</b>, en cualquier plan. <a href="#/opinion" data-cerrar>Dar mi opinión</a></span>' : ''}</div>
     <div class="periodos" role="group" aria-label="Período de pago">${PERIODOS.map(x => `<button type="button" class="${x.meses === meses ? 'activo' : ''}" data-meses="${x.meses}">${x.nombre}${x.meses > 1 ? `<small>hasta -${Math.max(...ORDEN.slice(1).map(p => ahorro(p, x.meses)))}%</small>` : ''}${x.meses === 12 ? '<small class="economico">Más económico</small>' : ''}</button>`).join('')}</div>
     <div class="planes" data-con-pago="${pagar ? 1 : ''}">${ORDEN.slice(1).map(tarjeta).join('')}</div>`;
 }
