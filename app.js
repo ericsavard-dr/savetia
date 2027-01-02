@@ -19,6 +19,7 @@ import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
 import { abrirImportador } from './importar.js';
 import { abrirExportador } from './exportar.js';
+import { dialogoReservar, tarjetaReservas, leerReservas, topa } from './reservas.js';
 import { planDe, incluye, limite, pantallaBloqueada, activarPeriodos, textoLimite, vencido, MODULO, PRUEBA_COMPLETA, enPruebaCompleta, botonWhatsApp } from './planes.js';
 import { especieDiagrama, editorOdontograma, editorMapa, odontogramaSVG, mapaSVG, resumenOdontograma, textoHallazgo } from './diagramas.js';
 
@@ -264,6 +265,8 @@ async function entrar(usuario) {
         async (mensajes, paciente_id) => { const { data, error } = await sb.functions.invoke('bianca', { body: { mensajes, paciente_id } }); if (error || !data?.texto) throw error || new Error('sin respuesta'); return data.texto; },
         async p => { const { error } = await sb.rpc('actualizar_mis_datos', { p }); if (error) throw error; },
         { pedirHora: async x => { const { error } = await sb.rpc('pedir_hora', { p_paciente: x.paciente_id, p_dia: x.dia, p_franja: x.franja, p_servicio: x.servicio, p_motivo: x.motivo }); if (error) throw error; },
+          horasLibres: async id => { const { data, error } = await sb.rpc('horas_libres', { p_paciente: id }); if (error) { if (error.code === 'PGRST202') return { activa: false }; throw error; } return data; },   // sin reservas.sql en la base sigue el formulario de siempre
+          reservarHora: async x => { const { error } = await sb.rpc('reservar_hora', { p_paciente: x.paciente_id, p_veterinario: x.veterinario, p_inicio: x.inicio, p_servicio: x.servicio, p_motivo: x.motivo }); if (error) throw error; },
           responderPresupuesto: async (id, acepta, nombre) => { const { error } = await sb.rpc('responder_presupuesto', { p_id: id, p_acepta: acepta, p_nombre: nombre }); if (error) throw error; },
           cambiarClave, soyVeterinaria: () => pantallaCrearClinica(usuario, portalTutor) }); };
       const tipo = usuario.user_metadata?.tipo;
@@ -873,7 +876,7 @@ async function vistaAgenda(el, r) {
           <span class="crece"><b>${esc(c.mascota || 'Sin mascota')}${c.especie ? ` <span class="sutil">· ${esc(c.especie)}</span>` : ''}</b>
             <span class="sutil">${esc(c.tutor_nombre || '')}${c.motivo ? ' · ' + esc(c.motivo) : ''}</span></span>
           <span class="fila" style="flex-direction:column;align-items:flex-end">
-            <span class="chip ${c.estado}">${ESTADOS[c.estado]}</span>${c.origen === 'web' ? '<span class="chip web">Web</span>' : ''}</span>
+            <span class="chip ${c.estado}">${ESTADOS[c.estado]}</span>${c.origen === 'web' ? '<span class="chip web">Web</span>' : ''}${topa(c, citas) ? '<span class="chip cancelada">Tope de hora</span>' : ''}</span>
         </button>` : `<div class="libres"><span class="sutil">Horas libres · toca para agendar</span>${libres.map(x => `<button class="libre" data-libre="${esc(v)}|${fechaISO(dia)}|${x}">${x}</button>`).join('')}</div>`).join('')
         : `<p class="vacio">${diaCerrado(bloqueos, v, dia) ? 'Agenda cerrada este día' : 'No atiende este día'}</p>`}</div></section>`;
     }).join('') || `<p class="vacio">Aún no hay profesionales con agenda. ${yo.rol === 'admin' ? 'Ve a <a href="#/equipo">Equipo</a> y asigna a cada uno su nombre en la agenda y su horario.' : ''}</p>`}</div>`;
@@ -921,7 +924,11 @@ async function vistaAgenda(el, r) {
     clinica: () => { location.hash = '#/clinica'; }, precios: () => { location.hash = '#/inventario?t=servicios'; }, paciente: () => { location.hash = '#/pacientes'; },
     horario: () => { if (yo.rol === 'admin') location.hash = '#/equipo'; else dialogoPerfil(yo); }, firma: () => dialogoPerfil(yo) }).catch(() => {});
   el.querySelector('#fecha').onchange = e => e.target.value && (location.hash = irA(deISO(e.target.value)));
-  if (incluye(plan(), 'clientes')) clientes.pendientes().then(n => { if (n) el.querySelector('#aviso-sol').innerHTML = `<a class="aviso-sol" href="#/clientes?t=solicitudes"><b>${n} hora${n > 1 ? 's' : ''} pedida${n > 1 ? 's' : ''} desde el portal</b> · toca para agendar</a>`; }).catch(() => {});
+  if (incluye(plan(), 'clientes')) clientes.pendientes().then(n => { if (n) el.querySelector('#aviso-sol').insertAdjacentHTML('afterbegin', `<a class="aviso-sol" href="#/clientes?t=solicitudes"><b>${n} hora${n > 1 ? 's' : ''} pedida${n > 1 ? 's' : ''} desde el portal</b> · toca para agendar</a>`); }).catch(() => {});
+  if (clinica?.reservas?.activa) db.filas('citas').then(l => {
+    const desdeAyer = new Date(Date.now() - 864e5), nuevas = l.filter(c => c.origen === 'web' && c.estado === 'agendada' && new Date(c.creado) > desdeAyer && new Date(c.inicio) > new Date()).sort((a, b) => a.inicio.localeCompare(b.inicio));
+    if (nuevas.length) el.querySelector('#aviso-sol')?.insertAdjacentHTML('beforeend', `<div class="aviso-sol"><b>${nuevas.length} ${nuevas.length > 1 ? 'horas reservadas' : 'hora reservada'} en línea en las últimas 24 horas</b><br>${nuevas.slice(0, 5).map(c => `<a href="${irA(new Date(c.inicio), 'dia')}">${esc(c.mascota || 'Sin mascota')}, ${esc(fechaHora(c.inicio))}</a>`).join(' · ')}</div>`);
+  }).catch(() => {});
   el.querySelector('#nueva').onclick = () => dialogoCita({ inicio: `${fechaISO(dia)}T09:00`, veterinario: quien || yo.agenda_nombre || vets[0] });
   el.querySelectorAll('[data-cita]').forEach(b => b.onclick = e => { e.preventDefault(); dialogoCita(citas.find(c => c.id === b.dataset.cita)); });
   el.querySelector('#cerrar-agenda')?.addEventListener('click', () => dialogoCierre({ desde: fechaISO(dia), hasta: fechaISO(dia), veterinario: quien || null }, bloqueos));
@@ -1066,6 +1073,8 @@ function dialogoCita(c = {}, alGuardar = mostrar) {
       // Si cambia la hora, el recordatorio se vuelve a enviar 24 h antes de la nueva hora.
       if (c.id && c.inicio && new Date(c.inicio).getTime() !== inicio.getTime()) fila.recordatorio_enviado = null;
       if (fila.estado !== 'cancelada') {
+        // Con reservas en línea, un tutor pudo tomar la hora hace segundos: se baja lo último antes de revisar topes.
+        if (clinica?.reservas?.activa && !db.demo && navigator.onLine) await Promise.race([db.sincronizar(), new Promise(ok => setTimeout(ok, 4000))]);
         const delDia = await db.citas(deISO(v.dia), sumarDias(deISO(v.dia), 1));
         const fin = inicio.getTime() + fila.duracion_min * 60000;
         const choque = delDia.find(x => x.id !== c.id && x.veterinario === fila.veterinario && x.estado !== 'cancelada' &&
@@ -1631,6 +1640,13 @@ async function vistaClinica(el) {
       <label>Duración de cada cita (min)<input name="minutos_cita" type="number" min="5" max="240" step="5" value="${clinica.minutos_cita}"${admin ? '' : ' disabled'}></label>
       ${admin ? '<div class="acciones"><button class="btn">Guardar</button></div>' : '<p class="ancho sutil">Solo el administrador puede cambiar estos datos.</p>'}
     </form>`;
+  // Aparece cuando la base ya tiene supabase/reservas.sql.
+  if (admin && (db.demo || clinica.reservas)) {
+    const vets = veterinarios();
+    el.insertAdjacentHTML('beforeend', tarjetaReservas(clinica, vets, v => Object.values(equipo.find(p => p.agenda_nombre === v)?.horario || {}).some(x => x?.length)));
+    const fr = el.querySelector('#f-reservas');
+    fr.onsubmit = async e => { e.preventDefault(); clinica = await intentar(() => db.guardarClinica({ id: clinica.id, reservas: leerReservas(fr, vets) }), 'Reservas guardadas'); mostrar(); };
+  }
   el.insertAdjacentHTML('beforeend', `<div class="tarjeta"><h2 style="margin-top:0">Datos y privacidad</h2>
     <p class="sutil">Registra datos de tutores solo con su autorización. Este equipo guarda una copia para trabajar sin internet: usa clave y cierra la sesión si es compartido.</p>
     <div class="fila">${admin ? '<button type="button" class="btn chico" id="exportar">Descargar mis datos en Excel</button>' : ''}<a class="btn chico sec" href="mailto:savetia.app@gmail.com?subject=${encodeURIComponent('Solicitud sobre mis datos: ' + clinica.nombre)}&body=${encodeURIComponent('Hola. Necesito (deja solo una):\n- una copia de los datos\n- corregir datos\n- eliminar los datos\n\nClínica: ' + clinica.nombre + '\nMi correo de la cuenta: ' + (yo.correo || ''))}">Pedir copia o eliminación</a>${ENLACE_AVISOS}</div></div>`);
@@ -1806,7 +1822,7 @@ function dialogoPedirHora(p, enviar) {
 function portalDemo() {
   const d = demo();
   abrirPortalTutor(async () => d.miHistorial('camila@example.com'), () => location.reload(), null, async p => d.actualizarMisDatos('camila@example.com', p),
-    { pedirHora: async x => d.pedirHora('camila@example.com', x), responderPresupuesto: async (id, acepta, nombre) => d.responderPresupuesto('camila@example.com', id, acepta, nombre) });
+    { pedirHora: async x => d.pedirHora('camila@example.com', x), horasLibres: async id => d.horasLibres('camila@example.com', id), reservarHora: async x => d.reservarHora('camila@example.com', x), responderPresupuesto: async (id, acepta, nombre) => d.responderPresupuesto('camila@example.com', id, acepta, nombre) });
 }
 
 async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos = null, acc = {}) {
@@ -1884,7 +1900,17 @@ async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos 
     $app.querySelectorAll('.portal > h2').forEach(h => { const t = h.textContent; h.id = /citas/i.test(t) ? 'b-citas' : /vacunas/i.test(t) ? 'b-vacunas' : /Historial/.test(t) ? 'b-historial' : ''; });
     $app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { actual = Number(b.dataset.m); pintar(); });
     const recargar = async () => { datos = await cargar(); pintar(); };
-    document.getElementById('p-hora')?.addEventListener('click', () => dialogoPedirHora(p, async x => { await acc.pedirHora(x); await recargar(); }));
+    document.getElementById('p-hora')?.addEventListener('click', async e => {
+      const pedir = () => dialogoPedirHora(p, async x => { await acc.pedirHora(x); await recargar(); });
+      if (!acc.horasLibres) return pedir();
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const libres = await acc.horasLibres(p.id);
+        if (!libres?.activa) return pedir();
+        dialogoReservar(p, libres, { dialogo, avisar, pedir, cargar: () => acc.horasLibres(p.id), reservar: async x => { await acc.reservarHora(x); await recargar().catch(() => {}); } });
+      } catch (err) { avisar(/fetch|network|load failed/i.test(err.message) ? 'No se pudieron ver las horas. Revisa tu conexión.' : err.message, true); }
+      finally { b.disabled = false; }
+    });
     const responder = (i, acepta) => {
       const x = m.presupuestos[i];
       const nombre = prompt(`${acepta ? 'Aceptar' : 'Rechazar'} "${x.titulo}" por ${pesosP(x.total)}.\nEscribe tu nombre para confirmar:`, m.tutor?.nombre || '');
