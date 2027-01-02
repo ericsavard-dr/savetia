@@ -14,7 +14,7 @@ export function pasos({ yo, clinica, equipo, productos, pacientes, conPrecios })
     { id: 'horario', texto: 'Define el horario de quienes atienden', ayuda: 'Nombre en la agenda y horas de cada profesional.', listo: atienden.length > 0 && atienden.every(conHorario) },
     { ...firma, ayuda: 'Solo si atiendes pacientes. ' + firma.ayuda },
     ...(conPrecios ? [{ id: 'precios', texto: 'Agrega tus servicios con precio', ayuda: 'Se cobran solos desde la consulta.', listo: productos.some(p => p.activo !== false && p.tipo === 'Servicio' && Number(p.precio) > 0) }] : []),
-    { id: 'paciente', texto: 'Crea tu primer paciente', ayuda: 'Con su tutor y un teléfono.', listo: pacientes > 0 }
+    { id: 'paciente', texto: 'Crea tu primer paciente', ayuda: 'Con su tutor y un teléfono. Si ya tienes una planilla, impórtala en Pacientes.', listo: pacientes > 0 }
   ];
 }
 

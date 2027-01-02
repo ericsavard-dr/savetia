@@ -17,6 +17,7 @@ import { crearSuscripcion } from './suscripcion.js';
 import { montarBianca } from './bianca.js';
 import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
+import { abrirImportador } from './importar.js';
 import { planDe, incluye, limite, pantallaBloqueada, activarPeriodos, textoLimite, vencido, MODULO, PRUEBA_COMPLETA, enPruebaCompleta, botonWhatsApp } from './planes.js';
 import { especieDiagrama, editorOdontograma, editorMapa, odontogramaSVG, mapaSVG, resumenOdontograma, textoHallazgo } from './diagramas.js';
 
@@ -1081,7 +1082,7 @@ function dialogoCita(c = {}, alGuardar = mostrar) {
 // ================= Pacientes =================
 async function vistaPacientes(el, r) {
   const q = r.params.get('q') || '';
-  el.innerHTML = `<div class="cabecera"><h1>Pacientes</h1><button class="btn" id="nuevo">+ Nuevo paciente</button></div>
+  el.innerHTML = `<div class="cabecera"><h1>Pacientes</h1>${yo.rol === 'admin' ? '<button class="btn sec" id="importar">Importar desde Excel</button>' : ''}<button class="btn" id="nuevo">+ Nuevo paciente</button></div>
     <input id="buscar" type="search" placeholder="Buscar por mascota, tutor, teléfono o RUT" value="${esc(q)}" autofocus>
     <div class="lista" id="lista" style="margin-top:12px"></div>`;
   const lista = el.querySelector('#lista');
@@ -1091,13 +1092,15 @@ async function vistaPacientes(el, r) {
       <span class="crece"><b>${esc(p.nombre)} <span class="sutil">· ${esc(p.especie)}${p.raza ? ' · ' + esc(p.raza) : ''}${p.fallecido ? ' · fallecido' : ''}</span></b>
       <span class="sutil">${esc(p.tutor?.nombre || 'Sin tutor')}${p.tutor?.telefono ? ' · ' + esc(p.tutor.telefono) : ''}</span></span>
       <span class="sutil">${esc(edad(p.nacimiento))}</span></a>`).join('')
-      : `<p class="vacio">${texto ? 'Sin resultados.' : 'Aún no hay pacientes. Crea el primero.'}</p>`;
+      : `<p class="vacio">${texto ? 'Sin resultados.' : yo.rol === 'admin' ? 'Aún no hay pacientes. Crea el primero o impórtalos desde Excel.' : 'Aún no hay pacientes. Crea el primero.'}</p>`;
   };
   let t;
   el.querySelector('#buscar').oninput = e => { clearTimeout(t); t = setTimeout(() => {
     history.replaceState(null, '', '#/pacientes' + (e.target.value ? '?q=' + encodeURIComponent(e.target.value) : '')); pintar(e.target.value);
   }, 250); };
   el.querySelector('#nuevo').onclick = () => dialogoPaciente({}, null);
+  el.querySelector('#importar')?.addEventListener('click', () => { const tope = topePacientes();
+    abrirImportador({ db, esc, dialogo, avisar, tope, textoTope: textoLimite('pacientes', plan(), pruebaCompleta(), tope), alTerminar: () => mostrar() }); });
   await pintar(q);
 }
 

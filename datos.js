@@ -2,6 +2,7 @@
 //  - nube(sb): Supabase, la que usan las clínicas (cada una ve solo lo suyo).
 //  - demo(): datos de ejemplo guardados solo en este navegador, para probar la app sin cuenta.
 
+import { llano } from './texto.js';
 const limpiarBusqueda = q => String(q || '').replace(/[,()*%\\]/g, ' ').trim();
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === 'x' ? r : (r&3|8)).toString(16); }));
@@ -319,7 +320,7 @@ export function demo() {
     else { fila.id = fila.id || uuid(); fila.creado = new Date().toISOString(); bd[tabla].push(fila); auditar(tabla, 'crear', fila); }
     grabar(); return copia(fila);
   };
-  const contiene = (a, q) => String(a || '').toLowerCase().includes(q);
+  const contiene = (a, q) => llano(a).includes(q);
   const puntosDemo = tid => {
     const pct = Number(bd.clinicas[0]?.puntos_pct || 0); if (!pct) return 0;
     const suyas = (bd.cuentas || []).filter(c => c.tutor_id === tid && c.estado !== 'anulada');
@@ -339,13 +340,13 @@ export function demo() {
     async bloqueos() { return copia(bd.bloqueos).sort((a, b) => a.desde.localeCompare(b.desde)); },
     guardarBloqueo: async b => guardar('bloqueos', b),
     async buscarPacientes(q) {
-      q = limpiarBusqueda(q).toLowerCase();
+      q = llano(limpiarBusqueda(q));
       return copia(bd.pacientes.map(conTutor).filter(p => !q || contiene(p.nombre, q) ||
         (p.tutor && (contiene(p.tutor.nombre, q) || contiene(p.tutor.telefono, q) || contiene(p.tutor.rut, q) || contiene(p.tutor.correo, q))))
         .sort((a, b) => (b.creado || '').localeCompare(a.creado || '')));
     },
     async buscarTutores(q) {
-      q = limpiarBusqueda(q).toLowerCase(); if (!q) return [];
+      q = llano(limpiarBusqueda(q)); if (!q) return [];
       return copia(bd.tutores.filter(t => contiene(t.nombre, q) || contiene(t.telefono, q) || contiene(t.rut, q)).slice(0, 10));
     },
     async paciente(id) { const p = bd.pacientes.find(x => x.id === id); if (!p) throw new Error('Paciente no encontrado'); return copia(conTutor(p)); },
@@ -390,6 +391,23 @@ export function demo() {
       bd.pacientes = bd.pacientes.filter(x => x.id !== pid);
       if (conTutor) bd.tutores = bd.tutores.filter(x => x.id !== p.tutor_id);
       grabar();
+    },
+    async importar(tutores, pacientes) {
+      const en = new Date().toISOString();
+      for (const [t, filas] of [['tutores', tutores], ['pacientes', pacientes]]) for (const f of copia(filas)) { bd[t].push({ ...f, creado: en }); auditar(t, 'crear', f); }
+      bd.importacion = { en, tutores: tutores.map(t => t.id), pacientes: pacientes.map(p => p.id) }; grabar();
+    },
+    async ultimaImportacion() { return copia(bd.importacion || null); },
+    async deshacerImportacion() {
+      const u = bd.importacion, suyos = new Set(u.tutores), enUso = new Set();
+      for (const t of Object.keys(bd)) if (Array.isArray(bd[t]) && !['pacientes', 'tutores', 'auditoria'].includes(t)) for (const f of bd[t]) { enUso.add(f.paciente_id); enUso.add(f.tutor_id); }
+      const mios = bd.pacientes.filter(p => u.pacientes.includes(p.id)), fuera = new Set(mios.filter(p => !enUso.has(p.id) && !(suyos.has(p.tutor_id) && enUso.has(p.tutor_id))));
+      fuera.forEach(p => auditar('pacientes', 'borrar', p));
+      bd.pacientes = bd.pacientes.filter(p => !fuera.has(p));
+      const quedan = new Set(bd.pacientes.map(p => p.tutor_id));
+      bd.tutores = bd.tutores.filter(t => !suyos.has(t.id) || quedan.has(t.id) || enUso.has(t.id));
+      delete bd.importacion; grabar();
+      return { quitados: fuera.size, conservados: mios.length - fuera.size };
     },
     async borrar(tabla, id) { const x = (bd[tabla] || []).find(y => y.id === id); if (x) auditar(tabla, 'borrar', x); bd[tabla] = (bd[tabla] || []).filter(y => y.id !== id); grabar(); },
     async auditoria(desde) { return copia((bd.auditoria || []).filter(a => a.en >= desde)); },

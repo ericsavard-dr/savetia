@@ -3,6 +3,7 @@
 // Si dos personas cambian lo mismo sin conexión, queda el último cambio que llega. Las cuentas de Caja no: se juntan (cuentas.js).
 
 import { juntar, subirCuenta, falla } from './cuentas.js';
+import { llano } from './texto.js';
 
 const TABLAS = ['clinicas', 'perfiles', 'invitaciones', 'tutores', 'pacientes', 'consultas', 'vacunas', 'citas', 'documentos', 'bloqueos',
   'productos', 'movimientos', 'cuentas', 'cierres_caja', 'hospitalizaciones', 'cirugias', 'examenes', 'presupuestos', 'peluqueria', 'solicitudes', 'campanas', 'proveedores', 'compras', 'turnos'];
@@ -10,8 +11,9 @@ const OPCIONALES = new Set(['bloqueos', 'productos', 'movimientos', 'cuentas', '
 const SOLO_ACTUALIZAR = new Set(['clinicas', 'perfiles']);   // filas que solo se editan, nunca se crean desde la app
 const uuid = () => crypto.randomUUID();
 const copia = x => (x == null ? x : JSON.parse(JSON.stringify(x)));
-const limpiarBusqueda = q => String(q || '').replace(/[,()*%\\]/g, ' ').trim().toLowerCase();
-const contiene = (a, q) => String(a || '').toLowerCase().includes(q);
+const limpiarBusqueda = q => llano(String(q || '').replace(/[,()*%\\]/g, ' ').trim());
+const contiene = (a, q) => llano(a).includes(q);
+const LOTE = 200;   // filas de una importación que se suben juntas
 // Sin señal, servidor caído o sesión por renovar: el cambio espera en la cola y se reintenta.
 const PASAJEROS = new Set([401, 408, 429, 502, 503, 504]);
 const esErrorDeRed = e => !navigator.onLine || PASAJEROS.has(e?.status) || /fetch|network|Failed|Load failed|timeout/i.test(String(e?.message || e));
@@ -93,8 +95,28 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
   }
 
   // ---------- Sincronización ----------
+  // Una importación puede traer cientos de fichas: las seguidas de la misma tabla se suben juntas. Devuelve las que quedaron arriba.
+  async function subirLote(ops) {
+    const { tabla } = ops[0];
+    const r = await sb.from(tabla).upsert(ops.map(o => { const { actualizado, ...fila } = o.fila; return fila; })).select();
+    if (r.error) { const e = falla(r); if (esErrorDeRed(e)) throw e; console.warn('Lote rechazado, se sube de a una:', e.message || e); return []; }
+    const arriba = new Map((r.data || []).map(f => [f.id, f])), listas = ops.filter(o => arriba.has(o.id)), ns = new Set(listas.map(o => o.n)), luego = new Map();
+    for (const o of await cola.todas()) if (o.tabla === tabla && !ns.has(o.n)) luego.set(o.id, [...(luego.get(o.id) || []), o]);
+    await poner(tabla, listas.filter(o => !luego.get(o.id)?.some(x => x.op === 'borrar')).map(o => Object.assign({}, arriba.get(o.id), ...(luego.get(o.id) || []).map(x => x.fila))));
+    await new Promise((ok, mal) => { const x = tx('cola', 'readwrite'); ns.forEach(n => x.objectStore('cola').delete(n)); x.oncomplete = ok; x.onerror = () => mal(x.error); });
+    return listas;
+  }
   async function subir() {
-    for (const op of await cola.todas()) {
+    const ops = await cola.todas(), hechas = new Set(), probadas = new Set();
+    for (const [i, op] of ops.entries()) {
+      if (hechas.has(op.n)) continue;
+      if (op.lote && op.op === 'crear' && !probadas.has(op.n)) {
+        const juntas = []; for (let k = i; k < ops.length && juntas.length < LOTE && ops[k].lote === op.lote && ops[k].tabla === op.tabla && ops[k].op === 'crear'; k++) juntas.push(ops[k]);
+        juntas.forEach(o => probadas.add(o.n));              // si el lote se rechaza, cada fila se intenta sola para saber cuál falla
+        (await subirLote(juntas)).forEach(o => hechas.add(o.n));
+        avisarEstado();
+        if (hechas.has(op.n)) continue;
+      }
       try {
         if (op.op === 'borrar') {
           const r = await sb.from(op.tabla).delete().eq('id', op.id); if (r.error) throw falla(r);
@@ -306,6 +328,63 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
       }
       await quitar('pacientes', pid); if (conTutor && p?.tutor_id) await quitar('tutores', p.tutor_id);
       pronto();
+    },
+    // Importación desde una planilla (importar.js). Todo entra junto, o nada: fichas, cola y el registro para deshacer.
+    async importar(tutores, pacientes) {
+      const en = new Date().toISOString(), lote = uuid();
+      await new Promise((ok, mal) => {
+        const x = tx(['tutores', 'pacientes', 'cola', 'meta'], 'readwrite');
+        for (const [tabla, filas] of [['tutores', tutores], ['pacientes', pacientes]]) for (const f of filas) {
+          const fila = { ...copia(f), creado: en, actualizado: en };
+          x.objectStore(tabla).put(fila); x.objectStore('cola').add({ op: 'crear', tabla, id: fila.id, fila, lote });
+        }
+        x.objectStore('meta').put({ en, tutores: tutores.map(t => t.id), pacientes: pacientes.map(p => p.id) }, 'importacion');
+        x.oncomplete = ok; x.onerror = x.onabort = () => mal(x.error);
+      });
+      pronto();
+    },
+    ultimaImportacion: async () => (await meta.get('importacion')) || null,
+    // Quita lo importado que nadie ha usado. Lo que no alcanzó a subir se quita de la cola; lo demás se elimina en la nube.
+    async deshacerImportacion() {
+      const u = await meta.get('importacion'); if (!u) throw new Error('no hay una importación que deshacer');
+      if (sincronizando) await sincronizando;
+      if (navigator.onLine && !(await sincronizar())) throw new Error('no hay conexión con la nube. Inténtalo cuando la app diga «Al día»');
+      const mios = new Set(u.pacientes), suyos = new Set(u.tutores), enUso = new Set();
+      for (const t of TABLAS) if (t !== 'pacientes' && t !== 'tutores') for (const f of await todos(t)) { enUso.add(f.paciente_id); enUso.add(f.tutor_id); }
+      const ps = await todos('pacientes'), presentes = ps.filter(p => mios.has(p.id)), conUso = p => enUso.has(p.id) || (suyos.has(p.tutor_id) && enUso.has(p.tutor_id));
+      const fuera = presentes.filter(p => !conUso(p)), idsFuera = new Set(fuera.map(p => p.id)), quedan = new Set(ps.filter(p => !idsFuera.has(p.id)).map(p => p.tutor_id));
+      const tutoresFuera = new Set(u.tutores.filter(t => !quedan.has(t) && !enUso.has(t)));
+      // Lo que la nube nunca recibió: sigue en la cola o fue rechazado.
+      const sinSubir = new Set([...(await cola.todas()), ...errores.map(x => x.op).filter(Boolean)].filter(o => o.op === 'crear').map(o => o.id));
+      const arriba = fuera.filter(p => !sinSubir.has(p.id));
+      if (arriba.length && !navigator.onLine) throw new Error('necesitas internet, porque las fichas ya se subieron');
+      const limpiar = async (pids, tids) => {
+        const ids = new Set([...pids, ...tids]), ops = (await cola.todas()).filter(o => ids.has(o.id));
+        await new Promise((ok, mal) => {
+          const x = tx(['tutores', 'pacientes', 'cola'], 'readwrite');
+          pids.forEach(id => x.objectStore('pacientes').delete(id)); tids.forEach(id => x.objectStore('tutores').delete(id)); ops.forEach(o => x.objectStore('cola').delete(o.n));
+          x.oncomplete = ok; x.onerror = x.onabort = () => mal(x.error);
+        });
+        if (errores.some(x => x.op && ids.has(x.op.id))) { errores = errores.filter(x => !(x.op && ids.has(x.op.id))); await meta.set('errores', errores); }
+      };
+      // Las mascotas de un mismo tutor van en orden y el tutor sale con la última; los tutores, de a 6 a la vez.
+      const grupos = new Map(); arriba.forEach(p => grupos.set(p.tutor_id, [...(grupos.get(p.tutor_id) || []), p.id]));
+      const turnos = [...grupos]; let fallo = null;
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        while (turnos.length && !fallo) {
+          const [tid, pids] = turnos.shift();
+          for (const [i, id] of pids.entries()) {
+            const conTutor = i === pids.length - 1 && tutoresFuera.has(tid) && !sinSubir.has(tid);
+            const { error } = await sb.rpc('eliminar_ficha', { p_paciente: id, p_con_tutor: conTutor }).then(r => r, e => ({ error: e }));
+            if (error && !/ya no existe/.test(error.message)) { fallo ||= new Error(error.code === 'PGRST202' ? 'esta opción todavía no está activada en el servidor' : error.message); return; }
+            await limpiar([id], conTutor ? [tid] : []);
+          }
+        }
+      }));
+      if (fallo) { await avisarEstado(); throw fallo; }        // lo que falta sigue anotado: se puede volver a intentar
+      await limpiar(fuera.filter(p => sinSubir.has(p.id)).map(p => p.id), [...tutoresFuera].filter(t => sinSubir.has(t)));
+      await quitar('meta', 'importacion'); pronto();
+      return { quitados: fuera.length, conservados: presentes.length - fuera.length };
     },
     async borrar(tabla, id) { await ponerYEncolar(tabla, null, { op: 'borrar', tabla, id }); pronto(); },
     async filas(tabla) { return todos(tabla); },
