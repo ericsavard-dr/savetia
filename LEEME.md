@@ -71,7 +71,7 @@ Si el plan vence, la clínica vuelve a la versión limitada; el administrador ve
 
 **Para cobrar de verdad:** publicar primero en `avisos.html` las condiciones de los planes pagados; reemplazar en Secrets `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET` por los de producción (con el mismo Webhook en modo productivo); y agregar `PAGOS_MODO` = `produccion`. Los precios ya se muestran (`MOSTRAR_PLANES` en `config.js`); sin la función `pagos`, cada plan se pide por WhatsApp. Para dejar de vender, borrar `PAGOS_MODO` y `PAGOS_PRUEBA_CORREOS`. **Eso no detiene las renovaciones ya autorizadas**: se cancelan en Mercado Pago → Suscripciones. Las devoluciones también se hacen en Mercado Pago.
 Los precios están en `planes.js` y en la función `pagos`, con IVA incluido: se cambian en los dos y hay que volver a desplegar la función. El neto se calcula desde el total. Las renovaciones ya autorizadas siguen con el precio que la clínica aceptó.
-La clínica que probó la app y dejó su opinión paga 10% menos en sus primeros 3 meses, en cualquier plan y medio de pago. Se aplica solo, sin códigos: en el pago mensual son los 3 primeros cobros, y en los períodos más largos se descuenta del primero la parte de esos 3 meses.
+La clínica que probó la app y dejó su opinión paga 20% menos en sus primeros 3 meses, en cualquier plan y medio de pago. Se aplica solo, sin códigos: en el pago mensual son los 3 primeros cobros, y en los períodos más largos se descuenta del primero la parte de esos 3 meses.
 
 ### 6. Tu cuenta de vendedor
 Crea tu cuenta en la app como cualquier usuario y luego, en **SQL Editor**:

@@ -49,7 +49,7 @@ export function crearOpiniones(h) {
     if (!previa) { el.innerHTML = '<p class="cargando">Cargando…</p>'; previa = await h.anterior().catch(() => null); }
     if (previa && !m.borrador) anotar({ enviada: true });
     el.innerHTML = `<div class="opinion"><h1>Dar mi opinión</h1>
-      <p>Estás probando SaVetia <b>sin compromiso</b>. La prueba dura un tiempo limitado, y tu opinión, buena o mala, nos ayuda a decidir qué mejorar. Si pruebas la app y respondes, tu clínica tendrá un <b>10% de descuento en los primeros 3 meses</b> si más adelante decide suscribirse, en cualquier plan.</p>
+      <p>Estás probando SaVetia <b>sin compromiso</b>. La prueba dura un tiempo limitado, y tu opinión, buena o mala, nos ayuda a decidir qué mejorar. Si pruebas la app y respondes, tu clínica tendrá un <b>20% de descuento en los primeros 3 meses</b> si más adelante decide suscribirse, en cualquier plan.</p>
       <p class="sutil">Tus respuestas las verá el equipo de SaVetia junto con tu nombre, tu correo y el nombre de tu clínica. No escribas datos de tutores ni de pacientes.</p>
       <form id="f-op" novalidate>${PREGUNTAS.map((p, i) => campo(p, i, previa || {})).join('')}
         <div class="acciones"><button class="btn">${leer().enviada ? 'Actualizar mi opinión' : 'Enviar mi opinión'}</button></div></form></div>`;
@@ -67,7 +67,7 @@ export function crearOpiniones(h) {
       const b = f.querySelector('.acciones .btn'); b.disabled = true;
       try { await h.enviar(r); } catch (err) { console.error(err); b.disabled = false; return avisar('No se pudo enviar. Tus respuestas siguen guardadas en este equipo.', true); }
       anotar({ borrador: null, enviada: true });
-      el.innerHTML = `<div class="opinion"><h1>¡Gracias!</h1><div class="tarjeta plan-ok"><p>Recibimos tu opinión. Tu clínica queda con un <b>10% de descuento en los primeros 3 meses</b> de cualquier plan, por si más adelante decide suscribirse. Se aplica solo, sin códigos. No tienes que contratar nada.</p></div>
+      el.innerHTML = `<div class="opinion"><h1>¡Gracias!</h1><div class="tarjeta plan-ok"><p>Recibimos tu opinión. Tu clínica queda con un <b>20% de descuento en los primeros 3 meses</b> de cualquier plan, por si más adelante decide suscribirse. Se aplica solo, sin códigos. No tienes que contratar nada.</p></div>
         <a class="btn" href="#/agenda">Volver a la agenda</a></div>`;
     };
   }
@@ -88,7 +88,7 @@ export function crearOpiniones(h) {
 export function htmlOpiniones(filas, esc) {
   const con = (id, v) => filas.filter(x => x.respuestas?.[id] === v).length;
   return `<div class="cabecera" style="margin-top:18px"><h2 style="margin:0">Opiniones de la prueba (${filas.length})</h2>${filas.length ? '<button class="btn chico sec" id="op-csv">Descargar planilla</button>' : ''}</div>
-    ${filas.length ? `<p class="sutil">¿Lo usarían? Sí: ${con('usaria', 'Sí')} · Tal vez: ${con('usaria', 'Tal vez')} · No: ${con('usaria', 'No')}. Las clínicas que responden tienen 10% de descuento en sus primeros 3 meses. Se aplica solo al pagar.</p>` : '<p class="vacio">Aún no hay respuestas.</p>'}
+    ${filas.length ? `<p class="sutil">¿Lo usarían? Sí: ${con('usaria', 'Sí')} · Tal vez: ${con('usaria', 'Tal vez')} · No: ${con('usaria', 'No')}. Las clínicas que responden tienen 20% de descuento en sus primeros 3 meses. Se aplica solo al pagar.</p>` : '<p class="vacio">Aún no hay respuestas.</p>'}
     <div class="instrucciones">${filas.map(x => `<details><summary>${esc(x.clinica || 'Sin clínica')} · ${esc(x.nombre || x.correo || '')} · ${esc(new Date(x.creado).toLocaleDateString('es-CL'))}</summary>
       <p class="sutil">${esc(x.correo || '')}</p>${PREGUNTAS.map(p => [p, textoRespuesta(p, x.respuestas)]).filter(([, r]) => r).map(([p, r]) => `<p><span class="sutil">${p.t}</span><br>${esc(r)}</p>`).join('')}</details>`).join('')}</div>`;
 }

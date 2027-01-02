@@ -37,9 +37,9 @@ const PERIODO: Record<number, string> = { 1: 'mensual', 3: 'trimestral', 6: 'sem
 // El neto sale del total con IVA. Igual que netoDe en planes.js.
 const netoDe = (total: number) => Math.round(total / 1.19);
 
-// 10% menos en los meses que correspondan (meses_con_descuento, supabase/pagos.sql). Igual que aPagar en planes.js.
+// 20% menos en los meses que correspondan (meses_con_descuento, supabase/pagos.sql). Igual que aPagar en planes.js.
 function precioDe(precio: number, meses: number, conDescuento: number) {
-  const lista = precio * meses, total = lista - Math.round(precio * Math.min(conDescuento, meses) / 10);
+  const lista = precio * meses, total = lista - Math.round(precio * Math.min(conDescuento, meses) / 5);
   return { neto: netoDe(total), total, siempre: lista, cobros: total === lista ? 0 : meses === 1 ? conDescuento : 1 };
 }
 async function descuentoDe(clinica: string) {

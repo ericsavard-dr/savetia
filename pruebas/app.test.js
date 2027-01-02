@@ -32,7 +32,7 @@ test('los planes cobran el precio publicado con IVA incluido, igual en la app y 
         const precio = PRECIO_MES[plan][meses], a = aPagar(plan, meses), s = servidor(precio, meses, quedan);
         assert.deepEqual([a.neto, a.total, a.siempre, a.cobros], [s.neto, s.total, s.siempre, s.cobros]);
         assert.equal(a.siempre, precio * meses);
-        assert.equal(a.total, precio * meses - precio * Math.min(quedan, meses) / 10);
+        assert.equal(a.total, precio * meses - precio * Math.min(quedan, meses) / 5);
         assert.ok(Math.abs((a.total - a.neto) - a.neto * 0.19) < 1, 'el IVA no corresponde al 19% del neto');
       }
     }

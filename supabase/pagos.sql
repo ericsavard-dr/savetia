@@ -51,12 +51,12 @@ revoke all on public.suscripciones from public, anon, authenticated;
 grant all on public.suscripciones to service_role;
 alter table public.pagos add column if not exists suscripcion_id uuid references public.suscripciones(id) on delete set null;
 
--- 10% de descuento en los primeros meses: cuántos cobros lo llevan (cobros_desc) y cuánto se cobra en ellos. Después se cobra total.
+-- 20% de descuento en los primeros meses: cuántos cobros lo llevan (cobros_desc) y cuánto se cobra en ellos. Después se cobra total.
 alter table public.suscripciones add column if not exists cobros_desc int not null default 0;
 alter table public.suscripciones add column if not exists neto_desc int;
 alter table public.suscripciones add column if not exists total_desc int;
 
--- Meses con 10% de descuento que le quedan a una clínica: los primeros 3 que pague, si alguien de su equipo dejó su opinión de la prueba.
+-- Meses con 20% de descuento que le quedan a una clínica: los primeros 3 que pague, si alguien de su equipo dejó su opinión de la prueba.
 create or replace function public.meses_con_descuento(p_clinica uuid) returns int
 language sql stable security definer set search_path = '' as $$
   select case when exists (select 1 from public.opiniones o where o.clinica_id = p_clinica)
@@ -167,7 +167,7 @@ begin
     con_desc := s.cobros_desc > 0 and p_monto = s.total_desc;
     insert into public.pagos (clinica_id, usuario, plan, meses, neto, total, revisar, prueba, condiciones, suscripcion_id, mp_pago)
       values (s.clinica_id, s.usuario, s.plan, s.meses, case when con_desc then s.neto_desc else s.neto end, case when con_desc then s.total_desc else s.total end,
-        case when van < s.cobros_desc and p_monto = s.total and p_estado = 'approved' then 'Se cobró sin el 10% de descuento. Devuelve $' || (s.total - s.total_desc) || ' del pago ' || p_mp || '.' end, s.prueba, s.condiciones, s.id, p_mp) returning * into g;
+        case when van < s.cobros_desc and p_monto = s.total and p_estado = 'approved' then 'Se cobró sin el 20% de descuento. Devuelve $' || (s.total - s.total_desc) || ' del pago ' || p_mp || '.' end, s.prueba, s.condiciones, s.id, p_mp) returning * into g;
   end if;
   if p_estado = 'approved' and g.estado in ('pendiente', 'rechazado') and s.estado in ('cancelando', 'cancelada') and coalesce(p_fecha, now()) > s.cancelada_en then
     update public.pagos set revisar = 'Mercado Pago cobró una renovación que ya estaba cancelada. Devuelve el pago ' || p_mp || '.' where id = g.id;

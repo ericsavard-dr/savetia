@@ -699,7 +699,7 @@ function marco(activa) {
   const listaMenu = visibles.map(([g, xs]) => [g, xs.filter(([r]) => enPlan(r))]).filter(([, xs]) => xs.length)
     .map(([g, xs]) => `<div class="menu-grupo"><h2>${g}</h2>${xs.map(enlace).join('')}</div>`).join('')
     + (conCandado.length ? `<details class="menu-grupo"${conCandado.some(([r]) => r === activa) ? ' open' : ''}><summary>${MOSTRAR_PLANES ? 'Más funciones con un plan' : 'Se abren al activar tu prueba'} (${conCandado.length})</summary>${conCandado.map(enlace).join('')}</details>` : '')
-    + (!MOSTRAR_PLANES || enPrueba() ? `<a href="#/opinion" class="plan-menu${activa === 'opinion' ? ' activo' : ''}"><b>Dar mi opinión</b><span>${opiniones.enviada() ? '¡Gracias! Puedes corregirla' : MOSTRAR_PLANES ? '10% menos tus primeros 3 meses' : 'Prueba sin compromiso'}</span></a>` : '')
+    + (!MOSTRAR_PLANES || enPrueba() ? `<a href="#/opinion" class="plan-menu${activa === 'opinion' ? ' activo' : ''}"><b>Dar mi opinión</b><span>${opiniones.enviada() ? '¡Gracias! Puedes corregirla' : MOSTRAR_PLANES ? '20% menos tus primeros 3 meses' : 'Prueba sin compromiso'}</span></a>` : '')
     + (MOSTRAR_PLANES && enPrueba() ? `<a href="#/planes" class="plan-menu${activa === 'planes' ? ' activo' : ''}"><b>${vencido(clinica) ? 'Tu plan venció' : 'Prueba gratis'}</b><span>${pruebaCompleta() ? 'Ver planes y precios' : 'Ver planes y desbloquear todo'}</span></a>` : '');
   // Barra del teléfono: tres secciones fijas, la última que se eligió en "Más" y el botón "Más".
   const fijas = ['agenda', 'pacientes', enPlan('caja') ? 'caja' : 'recordatorios'];

@@ -44,7 +44,7 @@ export function crearSuscripcion(h) {
     const { lista, descuento, neto, total, siempre, cobros } = aPagar(plan, meses), periodo = PERIODOS.find(x => x.meses === meses), c = h.clinica;
     const quedan = c.plan !== 'Prueba' && c.plan_hasta && diasPara(c.plan_hasta) > 0;
     dialogo(`<h2>Confirma tu suscripción</h2>
-      <div class="tarjeta resumen-pago"><p><span>Plan ${esc(plan)} · ${periodo.corto}</span><span>${pesos(lista)}</span></p>${descuento ? `<p class="ahorro"><span>Tu 10% por opinar${meses > 3 ? ' (primeros meses)' : ''}</span><span>-${pesos(descuento)}</span></p>` : ''}
+      <div class="tarjeta resumen-pago"><p><span>Plan ${esc(plan)} · ${periodo.corto}</span><span>${pesos(lista)}</span></p>${descuento ? `<p class="ahorro"><span>Tu 20% por opinar${meses > 3 ? ' (primeros meses)' : ''}</span><span>-${pesos(descuento)}</span></p>` : ''}
         <p class="total"><span>Total a pagar hoy</span><span>${pesos(total)}</span></p><p class="sutil"><span>IVA incluido (19%)</span><span>${pesos(total - neto)}</span></p></div>
       <form id="f-pago"><fieldset class="medios"><legend>¿Cómo quieres pagar?</legend>${medios.map(m => `<label><input type="radio" name="medio" value="${m}" required><span><b>${MEDIOS[m][0]}</b><span class="sutil">${MEDIOS[m][1]}</span></span></label>`).join('')}</fieldset>
       <ul class="condiciones">
@@ -98,7 +98,7 @@ export function crearSuscripcion(h) {
   let preguntado = 0;   // cada 5 minutos como máximo: la sincronización vuelve a pintar la pantalla
   const porCobrar = s => s && Date.now() - preguntado > 300000 && (!s.proximo || s.estado !== 'activa' || !s.pagada || (h.clinica.plan_hasta && diasPara(h.clinica.plan_hasta) <= 3));
   function tarjetaRenovacion(s) {
-    const boton = '<button type="button" class="btn sec chico" id="cancelar-renovacion">Cancelar renovación</button>', monto = s.quedan_desc ? `${pesos(s.total_desc)} con tu 10% ${s.quedan_desc > 1 ? `en los próximos ${s.quedan_desc} cobros` : 'en el próximo cobro'} y después ${pesos(s.total)} ${cada(s.meses)}` : `${pesos(s.total)} ${cada(s.meses)}`;
+    const boton = '<button type="button" class="btn sec chico" id="cancelar-renovacion">Cancelar renovación</button>', monto = s.quedan_desc ? `${pesos(s.total_desc)} con tu 20% ${s.quedan_desc > 1 ? `en los próximos ${s.quedan_desc} cobros` : 'en el próximo cobro'} y después ${pesos(s.total)} ${cada(s.meses)}` : `${pesos(s.total)} ${cada(s.meses)}`;
     const [titulo, texto, b] = s.estado === 'cancelando' ? ['Estamos terminando de cancelar tu renovación.', 'Mercado Pago aún no responde. Lo seguiremos intentando. También puedes cancelarla en tu cuenta de Mercado Pago.', '']
       : s.estado === 'fallida' ? ['No pudimos renovar tu plan.', 'Mercado Pago no logró cobrar y detuvo la renovación. Elige tu plan y paga de nuevo.', boton]
       : s.rechazado ? ['El último cobro fue rechazado.', `Mercado Pago puede intentarlo de nuevo. Revisa tu tarjeta en tu cuenta de Mercado Pago, o paga de otra forma aquí. Monto: ${monto}.`, boton]
