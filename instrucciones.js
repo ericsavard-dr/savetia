@@ -46,7 +46,7 @@ const AGENDA = T('Agenda y citas',
   '<b>+ Nueva cita</b> o toca una hora libre. Busca el paciente o créalo en el momento.',
   'Toca una cita para confirmarla, moverla, anularla, mandar el recordatorio por WhatsApp o abrir la ficha.',
   'Las reservas de la página web llegan marcadas como <b>Web</b>. El aviso naranjo muestra las horas pedidas desde el portal.',
-  '<b>Reservas en línea</b> (Clínica, solo el administrador): los tutores eligen una hora libre y queda en la agenda al instante. Si aparece <b>Tope de hora</b>, hay dos citas juntas: mueve una y avisa al tutor.');
+  '<b>Reservas en línea</b> (Clínica, solo el administrador): los tutores eligen una hora libre y queda en la agenda al instante. También pueden anularla o cambiarla hasta el plazo que definas, y la agenda te avisa. Si aparece <b>Tope de hora</b>, hay dos citas juntas: mueve una y avisa al tutor.');
 const PACIENTES = T('Pacientes y tutores',
   '<b>Pacientes</b> → busca por mascota, tutor, teléfono o RUT.',
   '<b>+ Nuevo paciente</b>: datos del tutor y de la mascota. Si el tutor ya existe, búscalo para no duplicarlo.',
@@ -121,7 +121,8 @@ const TUTOR = [
     'Recetas y resultados de exámenes que la clínica comparta.'),
   T('Pedir hora y responder presupuestos',
     '<b>Pedir hora</b>: si tu clínica recibe reservas en línea, elige profesional, día y hora, y queda reservada al instante. Si no, propones día y horario, y la clínica te confirma.',
-    'Para cambiar o anular una hora, escribe a la clínica. Si es una urgencia, llama.',
+    '<b>Cambiar</b> o <b>Anular</b>, en tus próximas citas, sirven para las horas que reservaste en línea, hasta el plazo que define la clínica. Para las demás, escríbele.',
+    'Si es una urgencia, llama a la clínica.',
     'Presupuestos: revísalos y toca <b>Aceptar</b> o <b>Rechazar</b>.'),
   T('Bianca, tu asistente',
     'Toca <b>Pregúntale a Bianca</b>: te orienta en la app y si tu mascota tiene un síntoma. Puedes hablarle con el 🎤.',

@@ -3,7 +3,7 @@
 //  - demo(): datos de ejemplo guardados solo en este navegador, para probar la app sin cuenta.
 
 import { llano } from './texto.js';
-import { calcularHoras, SERVICIOS_DIRECTOS } from './reservas.js';
+import { calcularHoras, permisos, SERVICIOS_DIRECTOS } from './reservas.js';
 const limpiarBusqueda = q => String(q || '').replace(/[,()*%\\]/g, ' ').trim();
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === 'x' ? r : (r&3|8)).toString(16); }));
@@ -456,6 +456,25 @@ export function demo() {
       if (!libres.horas.some(h => h[0] === x.veterinario && h[1] === x.inicio)) throw new Error('Esa hora ya no está disponible. Elige otra.');
       guardar('citas', { inicio: x.inicio, duracion_min: libres.minutos, veterinario: x.veterinario, paciente_id: p.id, tutor_id: t.id, tutor_nombre: t.nombre, telefono: t.telefono, correo: t.correo, mascota: p.nombre,
         especie: p.especie, motivo: x.servicio + (x.motivo ? ': ' + x.motivo : ''), estado: 'agendada', origen: 'web' });
+    },
+    async misHoras(correo) {
+      const t = bd.tutores.filter(x => (x.correo || '').toLowerCase() === correo.toLowerCase()).map(x => x.id), clinica = bd.clinicas[0];
+      const suyas = new Set(bd.pacientes.filter(p => t.includes(p.tutor_id) && !p.fallecido).map(p => p.id));
+      return !clinica.reservas?.activa ? [] : copia(bd.citas.filter(c => suyas.has(c.paciente_id) && c.origen === 'web' && ['agendada', 'confirmada'].includes(c.estado) && new Date(c.inicio) > new Date())
+        .map(c => ({ id: c.id, paciente: c.paciente_id, inicio: c.inicio, veterinario: c.veterinario, ...permisos(c, clinica) })));
+    },
+    async anularHora(correo, id) {
+      const x = (await this.misHoras(correo)).find(y => y.id === id);
+      if (!x) throw new Error('Esta hora ya no está vigente');
+      if (!x.anular) throw new Error('Ya pasó el plazo para hacerlo en línea. Llama a la clínica.');
+      guardar('citas', { id, estado: 'cancelada', aviso_tutor: { tipo: 'anulada', en: new Date().toISOString(), antes: x.inicio, antes_vet: x.veterinario } });
+    },
+    async cambiarHora(correo, id, n) {
+      const x = (await this.misHoras(correo)).find(y => y.id === id);
+      if (!x) throw new Error('Esta hora ya no está vigente');
+      if (!x.cambiar) throw new Error('Para cambiar esta hora, escribe a la clínica');
+      if (!(await this.horasLibres(correo, x.paciente)).horas.some(h => h[0] === n.veterinario && h[1] === n.inicio)) throw new Error('Esa hora ya no está disponible. Elige otra.');
+      guardar('citas', { id, inicio: n.inicio, veterinario: n.veterinario, estado: 'agendada', recordatorio_enviado: null, aviso_tutor: { tipo: 'cambiada', en: new Date().toISOString(), antes: x.inicio, antes_vet: x.veterinario } });
     },
     async responderPresupuesto(correo, id, acepta, nombre) {
       if (!String(nombre || '').trim()) throw new Error('Escribe tu nombre');

@@ -19,7 +19,7 @@ import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
 import { abrirImportador } from './importar.js';
 import { abrirExportador } from './exportar.js';
-import { dialogoReservar, tarjetaReservas, leerReservas, topa } from './reservas.js';
+import { dialogoReservar, dialogoAnular, tarjetaReservas, leerReservas, topa } from './reservas.js';
 import { planDe, incluye, limite, pantallaBloqueada, activarPeriodos, textoLimite, vencido, MODULO, PRUEBA_COMPLETA, enPruebaCompleta, botonWhatsApp } from './planes.js';
 import { especieDiagrama, editorOdontograma, editorMapa, odontogramaSVG, mapaSVG, resumenOdontograma, textoHallazgo } from './diagramas.js';
 
@@ -267,6 +267,9 @@ async function entrar(usuario) {
         { pedirHora: async x => { const { error } = await sb.rpc('pedir_hora', { p_paciente: x.paciente_id, p_dia: x.dia, p_franja: x.franja, p_servicio: x.servicio, p_motivo: x.motivo }); if (error) throw error; },
           horasLibres: async id => { const { data, error } = await sb.rpc('horas_libres', { p_paciente: id }); if (error) { if (error.code === 'PGRST202') return { activa: false }; throw error; } return data; },   // sin reservas.sql en la base sigue el formulario de siempre
           reservarHora: async x => { const { error } = await sb.rpc('reservar_hora', { p_paciente: x.paciente_id, p_veterinario: x.veterinario, p_inicio: x.inicio, p_servicio: x.servicio, p_motivo: x.motivo }); if (error) throw error; },
+          misHoras: async () => { const { data, error } = await sb.rpc('mis_horas'); if (error) throw error; return data; },
+          anularHora: async id => { const { error } = await sb.rpc('anular_hora', { p_cita: id }); if (error) throw error; },
+          cambiarHora: async (id, x) => { const { error } = await sb.rpc('cambiar_hora', { p_cita: id, p_veterinario: x.veterinario, p_inicio: x.inicio }); if (error) throw error; },
           responderPresupuesto: async (id, acepta, nombre) => { const { error } = await sb.rpc('responder_presupuesto', { p_id: id, p_acepta: acepta, p_nombre: nombre }); if (error) throw error; },
           cambiarClave, soyVeterinaria: () => pantallaCrearClinica(usuario, portalTutor) }); };
       const tipo = usuario.user_metadata?.tipo;
@@ -926,8 +929,11 @@ async function vistaAgenda(el, r) {
   el.querySelector('#fecha').onchange = e => e.target.value && (location.hash = irA(deISO(e.target.value)));
   if (incluye(plan(), 'clientes')) clientes.pendientes().then(n => { if (n) el.querySelector('#aviso-sol').insertAdjacentHTML('afterbegin', `<a class="aviso-sol" href="#/clientes?t=solicitudes"><b>${n} hora${n > 1 ? 's' : ''} pedida${n > 1 ? 's' : ''} desde el portal</b> · toca para agendar</a>`); }).catch(() => {});
   if (clinica?.reservas?.activa) db.filas('citas').then(l => {
-    const desdeAyer = new Date(Date.now() - 864e5), nuevas = l.filter(c => c.origen === 'web' && c.estado === 'agendada' && new Date(c.creado) > desdeAyer && new Date(c.inicio) > new Date()).sort((a, b) => a.inicio.localeCompare(b.inicio));
+    const desdeAyer = new Date(Date.now() - 864e5), nuevas = l.filter(c => c.origen === 'web' && !c.aviso_tutor && c.estado === 'agendada' && new Date(c.creado) > desdeAyer && new Date(c.inicio) > new Date()).sort((a, b) => a.inicio.localeCompare(b.inicio));
     if (nuevas.length) el.querySelector('#aviso-sol')?.insertAdjacentHTML('beforeend', `<div class="aviso-sol"><b>${nuevas.length} ${nuevas.length > 1 ? 'horas reservadas' : 'hora reservada'} en línea en las últimas 24 horas</b><br>${nuevas.slice(0, 5).map(c => `<a href="${irA(new Date(c.inicio), 'dia')}">${esc(c.mascota || 'Sin mascota')}, ${esc(fechaHora(c.inicio))}</a>`).join(' · ')}</div>`);
+    const movidas = l.filter(c => c.aviso_tutor && new Date(c.aviso_tutor.en) > desdeAyer && (c.aviso_tutor.tipo === 'anulada') === (c.estado === 'cancelada')).sort((a, b) => b.aviso_tutor.en.localeCompare(a.aviso_tutor.en));
+    if (movidas.length) el.querySelector('#aviso-sol')?.insertAdjacentHTML('beforeend', `<div class="aviso-sol"><b>Anuladas o cambiadas por tutores en las últimas 24 horas</b>${movidas.slice(0, 5).map(c => { const a = c.aviso_tutor;
+      return `<br><a href="${irA(new Date(c.inicio), 'dia')}">${esc(c.mascota || 'Sin mascota')}</a>: ${a.tipo === 'anulada' ? `anuló ${esc(fechaHora(a.antes))}` : `cambió de ${esc(fechaHora(a.antes))} a ${esc(fechaHora(c.inicio))}`}`; }).join('')}</div>`);
   }).catch(() => {});
   el.querySelector('#nueva').onclick = () => dialogoCita({ inicio: `${fechaISO(dia)}T09:00`, veterinario: quien || yo.agenda_nombre || vets[0] });
   el.querySelectorAll('[data-cita]').forEach(b => b.onclick = e => { e.preventDefault(); dialogoCita(citas.find(c => c.id === b.dataset.cita)); });
@@ -1822,13 +1828,15 @@ function dialogoPedirHora(p, enviar) {
 function portalDemo() {
   const d = demo();
   abrirPortalTutor(async () => d.miHistorial('camila@example.com'), () => location.reload(), null, async p => d.actualizarMisDatos('camila@example.com', p),
-    { pedirHora: async x => d.pedirHora('camila@example.com', x), horasLibres: async id => d.horasLibres('camila@example.com', id), reservarHora: async x => d.reservarHora('camila@example.com', x), responderPresupuesto: async (id, acepta, nombre) => d.responderPresupuesto('camila@example.com', id, acepta, nombre) });
+    { pedirHora: async x => d.pedirHora('camila@example.com', x), horasLibres: async id => d.horasLibres('camila@example.com', id), reservarHora: async x => d.reservarHora('camila@example.com', x), misHoras: async () => d.misHoras('camila@example.com'), anularHora: async id => d.anularHora('camila@example.com', id), cambiarHora: async (id, x) => d.cambiarHora('camila@example.com', id, x), responderPresupuesto: async (id, acepta, nombre) => d.responderPresupuesto('camila@example.com', id, acepta, nombre) });
 }
 
 async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos = null, acc = {}) {
   $app.innerHTML = '<p class="cargando">Cargando el historial de tus mascotas…</p>';
-  let datos;
-  try { datos = await cargar(); } catch (e) { $app.innerHTML = `<p class="vacio">No se pudo cargar: ${esc(e.message)}</p>`; return; }
+  let datos, enLinea = [];
+  // Las horas que puede anular o cambiar. Si la consulta falla, el portal abre igual, sin esos botones.
+  const traer = async () => { [datos, enLinea] = await Promise.all([cargar(), acc.misHoras ? acc.misHoras().catch(() => []) : []]); };
+  try { await traer(); } catch (e) { $app.innerHTML = `<p class="vacio">No se pudo cargar: ${esc(e.message)}</p>`; return; }
   let actual = 0;
   const pintar = () => {
     const m = datos[actual];
@@ -1855,9 +1863,9 @@ async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos 
           ${c.telefono ? `<a class="btn chico sec" href="tel:${esc(c.telefono.replace(/[^\d+]/g, ''))}">Llamar</a>` : ''}
           ${acc.pedirHora && !p.fallecido ? '<button class="btn chico" id="p-hora">Pedir hora</button>' : c.sitio_web ? `<a class="btn chico sec" href="${esc(c.sitio_web)}" target="_blank" rel="noopener">Reservar hora</a>` : ''}
           ${m.vacunas.length ? '<button class="btn chico sec" id="p-carnet">Carnet de vacunas</button>' : ''}</div></div>
-      ${m.citas.length ? `<h2>Próximas citas</h2><div class="lista">${m.citas.map(ci => `<div class="item"><span class="hora">${horaDe(new Date(ci.inicio))}</span>
+      ${m.citas.length ? `<h2>Próximas citas</h2><div class="lista">${m.citas.map(ci => { const x = enLinea.find(y => y.paciente === p.id && y.veterinario === ci.veterinario && new Date(y.inicio).getTime() === new Date(ci.inicio).getTime()); return `<div class="item cita-portal"><span class="hora">${horaDe(new Date(ci.inicio))}</span>
         <span class="crece"><b>${esc(mayus(fechaLarga(new Date(ci.inicio))))}</b><span>${esc(ci.veterinario)}${ci.motivo ? ' · ' + esc(ci.motivo) : ''}</span></span>
-        <span class="chip ${ci.estado}">${ESTADOS[ci.estado]}</span></div>`).join('')}</div>` : ''}
+        <span class="chip ${ci.estado}">${ESTADOS[ci.estado]}</span>${x ? `<span class="fila">${x.cambiar ? `<button class="btn chico sec" data-cambiar="${esc(x.id)}">Cambiar</button>` : ''}${x.anular ? `<button class="btn chico sec" data-anular="${esc(x.id)}">Anular</button>` : `<span class="sutil">Para anular o cambiar, llama a la clínica (faltan menos de ${esc(x.plazo)} horas).</span>`}</span>` : ''}</div>`; }).join('')}</div>` : ''}
       ${proximas.length ? `<h2>Próximas vacunas y antiparasitarios</h2><div class="lista">${proximas.map(v => `<div class="item"><span class="crece"><b>${esc(v.producto)}</b><span>${esc(v.tipo)}</span></span>
         <span class="chip">${esc(fechaCorta(v.proxima))}</span></div>`).join('')}</div>` : ''}
       ${c.puntos_pct > 0 ? `<div class="tarjeta puntos"><b>${Number(m.puntos || 0).toLocaleString('es-CL')} puntos</b><span class="sutil">Equivalen a $${Number(m.puntos || 0).toLocaleString('es-CL')} de descuento. Cada compra suma el ${c.puntos_pct}%. Pídelo en tu próxima visita.</span></div>` : ''}
@@ -1899,7 +1907,18 @@ async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos 
     marcar('.portal .tarjeta .fila', 'b-contacto'); marcar('.mascotas', 'b-mascotas'); marcar('.hito.doc', 'b-documentos'); marcar('.linea details.diagramas', 'b-mapa');
     $app.querySelectorAll('.portal > h2').forEach(h => { const t = h.textContent; h.id = /citas/i.test(t) ? 'b-citas' : /vacunas/i.test(t) ? 'b-vacunas' : /Historial/.test(t) ? 'b-historial' : ''; });
     $app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { actual = Number(b.dataset.m); pintar(); });
-    const recargar = async () => { datos = await cargar(); pintar(); };
+    const recargar = async () => { await traer(); pintar(); };
+    $app.querySelectorAll('[data-anular]').forEach(b => b.onclick = () => { const x = enLinea.find(y => y.id === b.dataset.anular);
+      dialogoAnular(p, x, { dialogo, avisar, anular: async () => { await acc.anularHora(x.id); await recargar().catch(() => {}); } }); });
+    $app.querySelectorAll('[data-cambiar]').forEach(b => b.onclick = async () => {
+      const x = enLinea.find(y => y.id === b.dataset.cambiar); b.disabled = true;
+      try {
+        const libres = await acc.horasLibres(p.id);
+        if (!libres?.activa) throw new Error('Para cambiar tu hora, escribe a la clínica');
+        dialogoReservar(p, libres, { dialogo, avisar, antes: x, cargar: () => acc.horasLibres(p.id), reservar: async n => { await acc.cambiarHora(x.id, n); await recargar().catch(() => {}); } });
+      } catch (err) { avisar(/fetch|network|load failed/i.test(err.message) ? 'No se pudieron ver las horas. Revisa tu conexión.' : err.message, true); }
+      finally { b.disabled = false; }
+    });
     document.getElementById('p-hora')?.addEventListener('click', async e => {
       const pedir = () => dialogoPedirHora(p, async x => { await acc.pedirHora(x); await recargar(); });
       if (!acc.horasLibres) return pedir();
