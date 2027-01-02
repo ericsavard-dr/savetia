@@ -1,5 +1,6 @@
 // Instrucciones de uso dentro de la app, por nivel de acceso.
-import { MOSTRAR_PLANES } from './config.js';
+import { MOSTRAR_PLANES, VENTAS_CORREO, VENTAS_WHATSAPP } from './config.js';
+import { PRECIO, LIMITES, PRUEBA_COMPLETA } from './planes.js';
 // Cada tema es una sección plegable: título + pasos cortos. Texto simple, sin tecnicismos.
 
 const sinPlan = s => MOSTRAR_PLANES ? s : s.replace(/ \((plan [^)]*|Clínica plus)\)/g, '');
@@ -12,6 +13,14 @@ export const NIVELES = {
   tutor: { nombre: 'Tutor', intro: 'Ves la salud de tus mascotas, pides horas y hablas con la clínica desde el celular.' },
   vendedor: { nombre: 'Dueño de SaVetia', intro: 'Administras las clínicas clientes y sus planes desde el Panel del vendedor.' }
 };
+
+const clp = n => '$' + n.toLocaleString('es-CL');
+const equipo = p => LIMITES[p].usuarios === Infinity ? 'sin límite de usuarios' : `hasta ${LIMITES[p].usuarios} usuarios`;
+const WHATSAPP = VENTAS_WHATSAPP.replace(/^(56)(9)(\d{4})(\d{4})$/, '+$1 $2 $3 $4');
+const falla = ayuda => T('Si algo no funciona',
+  'Cierra la app por completo y vuelve a abrirla.',
+  'Revisa que tengas internet si es la primera vez que entras en ese equipo.', ayuda);
+const FALLA_CLINICA = falla(`Si sigue igual, escríbele a SaVetia por WhatsApp al <b>${WHATSAPP}</b> o a <b>${VENTAS_CORREO}</b>. Si mandas una foto de la pantalla, tapa los datos de tutores.`);
 
 const COMUNES = [
   T('Moverte por la app',
@@ -27,7 +36,7 @@ const COMUNES = [
     'Entra con tu correo y contraseña. Deja marcada <b>Recordar mi cuenta en este equipo</b> solo si el equipo es tuyo y tiene clave.',
     'La próxima vez, toca tu cuenta en <b>Entrar como</b>. La ✕ la olvida en ese equipo.',
     '¿Olvidaste la contraseña? Escribe tu correo y toca <b>Olvidé mi contraseña</b>.',
-    'Para cambiarla, abre el menú y toca <b>Cambiar contraseña</b>. Te pedirá la actual.',
+    'Para cambiarla, toca <b>Cambiar contraseña</b>: está en el menú y, en el portal del tutor, al final de la página. Te pedirá la actual.',
     'En un equipo compartido, usa siempre <b>Cerrar sesión</b> al terminar.'),
   T('Trabajar sin internet',
     'La app guarda una copia de los datos en el equipo: puedes seguir trabajando sin señal.',
@@ -35,10 +44,7 @@ const COMUNES = [
   T('Dictar con la voz',
     'En los campos de texto largo aparece un 🎤. Tócalo, habla y el texto se escribe solo. Tócalo otra vez para parar.',
     'Funciona en Chrome, Edge y Safari. La primera vez, acepta el permiso del micrófono.'),
-  T('Si algo no funciona',
-    'Cierra la app por completo y vuelve a abrirla.',
-    'Revisa que tengas internet si es la primera vez que entras en ese equipo.',
-    'Si sigue igual, habla con el administrador de tu clínica.')
+  falla('Si sigue igual, habla con el administrador de tu clínica.')
 ];
 
 const AGENDA = T('Agenda y citas',
@@ -52,6 +58,7 @@ const PACIENTES = T('Pacientes y tutores',
   '<b>Pacientes</b> → busca por mascota, tutor, teléfono o RUT.',
   '<b>+ Nuevo paciente</b>: datos del tutor y de la mascota. Si el tutor ya existe, búscalo para no duplicarlo.',
   '<b>Importar desde Excel</b> (solo el administrador): trae tutores y mascotas desde una planilla. Revisas todo antes de guardar y puedes deshacerlo.',
+  '<b>Eliminar</b>, en la ficha (solo el administrador): borra al paciente y su historial clínico. Los cobros quedan en Caja. Te muestra qué se borra antes de confirmar y no se puede deshacer.',
   '<b>Descargar mis datos en Excel</b> (Clínica → Datos y privacidad, solo el administrador): un archivo con fichas, consultas, vacunas, citas, cobros e inventario. Guárdalo en un lugar seguro.',
   'El correo del tutor es clave: con él recibe recordatorios y entra a su portal.');
 const CONSULTA = T('Registrar una consulta',
@@ -107,6 +114,10 @@ const ADMIN = [
     '<b>Fidelización</b>: porcentaje de puntos por compra y canje en la cuenta.'),
   MOSTRAR_PLANES ? T('Tu plan',
     'En <b>Clínica</b>, arriba, ves tu plan y su vigencia. <b>Ver planes</b> muestra qué incluye cada uno.',
+    `<b>Prueba completa</b>: todas las funciones por ${PRUEBA_COMPLETA.dias} días, hasta ${PRUEBA_COMPLETA.pacientes} pacientes y ${PRUEBA_COMPLETA.veterinarios} veterinarios, sin costo. Pídela por WhatsApp al ${WHATSAPP} con el nombre de tu clínica.`,
+    `Precios al mes, con IVA incluido: ${['Básico', 'Profesional', 'Clínica plus'].map(p => `<b>${p}</b> ${clp(PRECIO[p])}, ${equipo(p)}`).join('; ')}. Pagando 3, 6 o 12 meses puede salir menos.`,
+    'Por ahora puedes usar la prueba. Te avisaremos cuando se puedan contratar los planes pagados.',
+    'Si pruebas la app y respondes <b>Dar mi opinión</b>, pagas <b>20% menos los primeros 3 meses</b>.',
     'Lo que tiene 🔒 viene en un plan mayor. Al cambiar de plan se activa al tiro y no se pierde nada.')
   : T('Tu prueba',
     'Pruebas SaVetia sin compromiso y por tiempo limitado: todas las funciones, hasta 20 pacientes y 2 veterinarios. Lo que tiene 🔒 se abre al activar tu prueba.',
@@ -142,7 +153,9 @@ const VENDEDOR = [
     'Uso de cada clínica: equipo, pacientes, consultas, citas, documentos y última actividad. Nunca fichas ni datos de tutores.'),
   T('Activar o renovar un plan',
     'La clínica te escribe desde <b>Quiero el plan</b> con el plan, el período y el total.',
+    'Mientras no abras las ventas, activa solo <b>Prueba completa</b> o <b>Prueba piloto</b>.',
     'Confirma el pago. Toca el plan de la clínica, elige plan y período pagado: la fecha se calcula sola.',
+    'El 20% de los primeros 3 meses, para quien probó y opinó, se descuenta solo al pagar en la app. Si activas el plan a mano, réstalo tú del cobro.',
     '<b>Opiniones de la prueba</b>, al final del panel: qué respondió cada persona. Puedes descargarlas en una planilla.',
     '<b>Guardar</b>: se activa al instante. <b>Prueba completa</b>: todas las funciones por 30 días, hasta 2 veterinarios y 20 pacientes, sin cobro. <b>Prueba piloto</b>: lo mismo con hasta 150 pacientes, para un máximo de 5 clínicas a la vez.'),
   T('Seguridad',
@@ -153,11 +166,11 @@ const VENDEDOR = [
 ];
 
 export function temasDe(nivel) {
-  if (nivel === 'admin') return [...ADMIN, AGENDA, PACIENTES, CONSULTA, RECETAS, VACUNAS, COBRAR, BOLETAS, HOSPITAL, PELU, ...COMUNES];
+  if (nivel === 'admin') return [...ADMIN, AGENDA, PACIENTES, CONSULTA, RECETAS, VACUNAS, COBRAR, BOLETAS, HOSPITAL, PELU, ...COMUNES.slice(0, -1), FALLA_CLINICA];
   if (nivel === 'veterinario') return [AGENDA, PACIENTES, CONSULTA, RECETAS, VACUNAS, HOSPITAL, COBRAR, BOLETAS, ...COMUNES];
   if (nivel === 'recepcion') return [AGENDA, PACIENTES, COBRAR, BOLETAS, PELU, VACUNAS, ...COMUNES];
-  if (nivel === 'tutor') return [...TUTOR, ...COMUNES.slice(0, 2), COMUNES[4]];
-  if (nivel === 'vendedor') return [...VENDEDOR, COMUNES[1]];
+  if (nivel === 'tutor') return [...TUTOR, COMUNES[1], COMUNES[2], COMUNES.at(-1)];
+  if (nivel === 'vendedor') return [...VENDEDOR, COMUNES[2]];
   return COMUNES;
 }
 
