@@ -3,8 +3,8 @@
   --blanco:#fff; --fondo:#fdfcfa; --beige:#f8f4ee; --borde:#efe9e2;
   --agua:#effaf8; --agua-2:#dcf3ee; --agua-tinta:#2a5f59;
   --azul:#16607e; --azul-2:#5bbfd0; --celeste:#eef8fb; --lila-2:#d9f0f6;
-  --calipso:#1b93b3; --naranjo:#ec9ab2;
-  --tinta:#34323d; --gris:#75717f; --ok:#2f8a57; --mal:#c0435a; --ambar:#b7791f;
+  --calipso:#1b93b3; --calipso-texto:#12728d; --naranjo:#ec9ab2;
+  --tinta:#34323d; --gris:#68647a; --ok:#23704a; --mal:#b0384f; --ambar:#b7791f;
   --radio:12px; --nav:72px;
 }
 *{box-sizing:border-box}
@@ -12,7 +12,9 @@
 html,body{margin:0;height:100%}
 body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tinta);background:var(--fondo)}
 button,input,select,textarea{font:inherit}
-a{color:var(--azul-2)}
+a{color:var(--azul)}
+:focus-visible{outline:3px solid var(--calipso);outline-offset:2px}
+.solo-lector{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cargando{padding:40px;text-align:center;color:var(--gris)}
 
 /* Estructura: barra lateral en PC, barra inferior en teléfono */
@@ -22,7 +24,7 @@ nav.menu .marca{display:flex;align-items:center;gap:10px;font-weight:700;margin:
 .marca{display:flex;align-items:center;gap:10px;font-weight:700;text-decoration:none;color:inherit}
 nav.menu .marca{margin:0 0 14px;padding:4px 6px}
 .logo-clinica{width:40px;height:40px;flex:none;border-radius:9px;background:#fff;object-fit:contain}
-.logo-clinica.sin-logo{display:grid;place-items:center;border:1.5px dashed #b9b4c9;color:#9a95aa;font-size:9px;font-weight:600;text-align:center;line-height:1.1}
+.logo-clinica.sin-logo{display:grid;place-items:center;border:1.5px dashed #b9b4c9;color:#68647a;font-size:9px;font-weight:600;text-align:center;line-height:1.1}
 .logo-clinica.grande{width:180px;height:96px;font-size:13px;border-radius:12px}
 .barra-movil{display:none}
 nav.menu a{color:var(--agua-tinta);text-decoration:none;padding:10px 12px;border-radius:10px;display:flex;gap:10px;align-items:center}
@@ -53,7 +55,7 @@ h2{font-size:18px;margin:22px 0 10px}
 a.item:hover{border-color:var(--azul-2)}
 .item .crece{flex:1;min-width:0}
 .item b{display:block}
-.hora{font-weight:700;font-variant-numeric:tabular-nums;min-width:52px;color:var(--calipso)}
+.hora{font-weight:700;font-variant-numeric:tabular-nums;min-width:52px;color:var(--calipso-texto)}
 
 .btn{border:1px solid #bfe3ec;border-radius:10px;padding:9px 14px;background:var(--lila-2);color:var(--azul);font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;gap:6px;align-items:center;font-size:15px}
 .btn:hover{filter:brightness(.97)}
@@ -74,7 +76,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--azul-2);outline-
 .acciones{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 
 .chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--celeste);color:var(--azul);font-weight:600;white-space:nowrap}
-.chip.web{background:#e0f3f1;color:var(--calipso)}
+.chip.web{background:#e0f3f1;color:var(--azul)}
 .chip.confirmada{background:#e3f5ea;color:var(--ok)}
 .chip.atendida{background:var(--beige);color:#5f5a52}
 .chip.cancelada,.chip.no_asistio{background:#fde8e6;color:var(--mal)}
@@ -88,7 +90,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--azul-2);outline-
 .dia input{width:auto}
 .columnas{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .libre{border-style:dashed;color:var(--gris);background:transparent;cursor:pointer}
-.libre:hover{border-color:var(--azul-2);color:var(--azul-2)}
+.libre:hover{border-color:var(--azul-2);color:var(--azul)}
 
 .ficha-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px}
 .ficha-datos div span{display:block;font-size:12px;color:var(--gris)}
@@ -212,7 +214,7 @@ body.bianca-abierta .bianca-abrir{display:none}
 .mes-grilla{gap:4px}
 .mes-dia{background:var(--blanco);border:1px solid var(--borde);border-radius:8px;min-height:104px;padding:5px 6px;display:flex;flex-direction:column;gap:3px;text-decoration:none;color:var(--tinta);min-width:0;overflow:hidden}
 .mes-dia:hover{border-color:var(--azul-2)}
-.mes-dia.fuera{background:transparent;color:#a7b1bb}
+.mes-dia.fuera{background:transparent;color:#6b7580}
 .mes-dia.hoy b{background:var(--azul-2);color:#fff;border-radius:999px;padding:0 7px;align-self:flex-start}
 .mes-citas{display:flex;flex-direction:column;gap:2px}
 .mes-cita{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--c);padding-left:4px}

@@ -1,0 +1,7 @@
+{
+  "name": "savetia-pruebas",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test --test-force-exit" },
+  "devDependencies": { "fake-indexeddb": "6.2.5" }
+}

@@ -67,17 +67,20 @@ export function juntar(actual, fila, base) {
     choques: pg.choques, anulada: otroAnulo, yoAnulo, misPagosEnAnulada: otroAnulo && pg.mias.size > 0, deMas: c.estado !== 'anulada' && c.pagado > c.total && (pg.nuevas.length || it.quitadas.length) ? c.pagado - c.total : 0 } : null };
 }
 
+// El error de Supabase no trae el código de la respuesta: se agrega para saber si conviene reintentar.
+export const falla = ({ error, status }) => Object.assign(error, { status });
+
 // Sube un cambio de una cuenta. Si otra persona guarda justo entre leer y escribir, se vuelve a juntar con lo nuevo.
 export async function subirCuenta(sb, { id, op, fila, base }) {
   const { actualizado, ...mia } = fila;
   for (let i = 0; i < 6; i++) {
-    const { data: nube, error } = await sb.from('cuentas').select('*').eq('id', id).maybeSingle();
-    if (error) throw error;
+    const leida = await sb.from('cuentas').select('*').eq('id', id).maybeSingle(), nube = leida.data;
+    if (leida.error) throw falla(leida);
     if (!nube) {
       if (op !== 'crear') throw new Error('Esta cuenta ya no está en la nube');
       const r = await sb.from('cuentas').insert(mia).select().maybeSingle();
       if (r.error?.code === '23505') continue;
-      if (r.error) throw r.error;
+      if (r.error) throw falla(r);
       return { fila: r.data, cruce: null };
     }
     const { cuenta, cruce } = juntar(nube, mia, base);
@@ -86,7 +89,7 @@ export async function subirCuenta(sb, { id, op, fila, base }) {
     let q = sb.from('cuentas').update(cambios).eq('id', id);
     if (nube.actualizado) q = q.eq('actualizado', nube.actualizado);
     const r = await q.select().maybeSingle();
-    if (r.error) throw r.error;
+    if (r.error) throw falla(r);
     if (r.data) return { fila: r.data, cruce };
   }
   throw new Error('No se pudo guardar la cuenta. Reintenta en un momento');
