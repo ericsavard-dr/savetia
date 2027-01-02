@@ -118,6 +118,7 @@ Las recetas y órdenes no se informan al SII (solo boletas y facturas). Próximo
 
 ## Archivos
 - `index.html`, `app.js`, `datos.js`, `documentos.js`, `estilos.css`: la app. `local.js`: copia local y sincronización. `diagramas.js`: odontograma y mapa del cuerpo. `bianca.js`: asistente del tutor. `orientacion.js`: pasos por síntomas (los de Miko). `vendedor.js`: panel del vendedor. `suscripcion.js`: pantalla y pago de la suscripción.
+- `importar.js`, `planilla.js`, `texto.js`: importar tutores y pacientes desde Excel (.xlsx) o CSV, sin librerías. La planilla se lee en el equipo. Deshacer usa `supabase/eliminar-ficha.sql`.
 - `pruebas/`: pruebas automáticas de trabajo sin señal, Caja, precios y archivos de la app instalada. Se corren con `cd pruebas && npm ci && npm test`, y solas en GitHub con cada cambio.
 - `.claude/skills/`: guías que usa Claude al trabajar en este repositorio (Supabase, base de datos, diseño y accesibilidad). `verificar.html`, `verificar.js`: verificación pública.
 - `config.js`: conexión a Supabase y nombre del producto.

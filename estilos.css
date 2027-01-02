@@ -525,3 +525,14 @@ input.codigo{font-size:26px;letter-spacing:.3em;text-align:center}
 .letra-chica{font-size:12.5px;line-height:1.45;margin:0 0 10px}
 .condiciones{padding-left:20px;font-size:14px;line-height:1.5}
 @media(max-width:520px){.periodos{display:grid;grid-template-columns:1fr 1fr;border-radius:var(--radio)}}
+/* Importar desde Excel */
+.imp-oculto{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+label.btn:focus-within{outline:3px solid var(--azul);outline-offset:2px}
+.imp-resumen{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.imp-resumen span{background:var(--celeste);border-radius:10px;padding:10px;font-size:14px}
+.imp-resumen b{display:block;font-size:22px;color:var(--azul)}
+#imp details{border-top:1px solid var(--borde);margin-top:12px;padding-top:4px}
+#imp summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px}
+#imp summary::before{content:'▸'}#imp details[open] summary::before{content:'▾'}
+.imp-lista{margin:0;padding-left:18px;font-size:14px;max-height:220px;overflow:auto}
+.imp-lista li{margin-bottom:5px;overflow-wrap:anywhere}

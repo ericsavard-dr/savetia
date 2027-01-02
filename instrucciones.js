@@ -49,6 +49,7 @@ const AGENDA = T('Agenda y citas',
 const PACIENTES = T('Pacientes y tutores',
   '<b>Pacientes</b> → busca por mascota, tutor, teléfono o RUT.',
   '<b>+ Nuevo paciente</b>: datos del tutor y de la mascota. Si el tutor ya existe, búscalo para no duplicarlo.',
+  '<b>Importar desde Excel</b> (solo el administrador): trae tutores y mascotas desde una planilla. Revisas todo antes de guardar y puedes deshacerlo.',
   'El correo del tutor es clave: con él recibe recordatorios y entra a su portal.');
 const CONSULTA = T('Registrar una consulta',
   'En la ficha, pestaña <b>Consultas</b> → <b>+ Nueva consulta</b>.',
