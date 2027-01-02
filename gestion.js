@@ -5,6 +5,7 @@
 // y se descuenta del stock (por lote); al pagar, entra a la caja del día y al panel del dueño.
 
 import { totalItem, totalItems, recalcular, juntar } from './cuentas.js';
+import { redondear, enCaja, esTarjeta, billetes, armarPago } from './cobro.js';
 export { totalItems };
 
 export const TIPOS_PRODUCTO = ['Servicio', 'Medicamento', 'Vacuna', 'Antiparasitario', 'Alimento', 'Accesorio', 'Insumo'];
@@ -155,6 +156,8 @@ export function crearGestion(h) {
     let pac = paciente || (c.paciente_id ? await db().paciente(c.paciente_id).catch(() => null) : null);
     const d = dialogo(`<div id="cta"></div>`);
     const caja = d.querySelector('#cta');
+    let ultimoVuelto = 0;
+    const emitir = async () => { const antes = c; const pagos = await cobros.emitir(c); if (pagos && c === antes) { c.pagos = pagos; pintar(); } };
     const nombreVet = id => equipo().find(x => x.id === id)?.nombre || '';
 
     // Trae lo que otra persona haya guardado en esta cuenta mientras está abierta. Devuelve true si cambió algo.
@@ -182,7 +185,7 @@ export function crearGestion(h) {
         ${!pac && !c.items.length && c.estado !== 'anulada' ? `<div class="fila" style="margin-bottom:10px">
           <input id="c-pac" placeholder="Buscar paciente o tutor (opcional)" class="crece" autocomplete="off">
           <input id="c-cli" placeholder="o nombre del cliente" value="${esc(c.cliente || '')}" style="max-width:200px"></div><div id="c-res" class="lista"></div>` : ''}
-        <div class="v-tabla"><table><thead><tr><th>Detalle</th><th>Cant.</th><th>Precio</th><th>Desc.</th><th>Total</th><th></th></tr></thead><tbody>
+        <div class="v-tabla"><table><thead><tr><th>Detalle</th><th>Cant.</th><th>Precio</th><th>Desc.</th><th>Total</th><th><span class="solo-lector">Quitar</span></th></tr></thead><tbody>
           ${c.items.map(i => `<tr><td><b>${esc(i.nombre)}</b><br><span class="sutil">${esc(i.area)}${i.lote ? ' · lote ' + esc(i.lote) : ''}${i.veterinario_id ? ' · ' + esc(nombreVet(i.veterinario_id)) : ''}</span></td>
             <td data-l="Cant.">${cantidadTxt(i.cantidad)}</td><td data-l="Precio">${pesos(i.precio)}</td><td data-l="Desc.">${i.descuento ? i.descuento + '%' : '—'}</td>
             <td data-l="Total"><b>${pesos(totalItem(i))}</b></td>
@@ -195,12 +198,19 @@ export function crearGestion(h) {
         <div class="totales"><div><span>Total</span><b>${pesos(c.total)}</b></div><div><span>Pagado</span><b>${pesos(c.pagado)}</b></div>
           <div class="${saldo(c) ? 'debe' : ''}"><span>Saldo</span><b>${pesos(saldo(c))}</b></div></div>
         ${(c.pagos || []).length ? `<p class="sutil" style="margin:6px 0">Pagos: ${c.pagos.map(p => `${esc(p.medio)} ${pesos(p.monto)} (${esc(fechaCorta(p.fecha))})`).join(' · ')}</p>` : ''}
+        ${ultimoVuelto ? `<p class="vuelto-listo" role="status">Entrega el vuelto: <b>${pesos(ultimoVuelto)}</b></p>` : ''}
         ${cobros?.resumenDocs(c).length ? `<p class="sutil" style="margin:6px 0">${esc(cobros.resumenDocs(c).join(' · '))}</p>` : ''}
-        ${c.estado !== 'anulada' && saldo(c) > 0 ? `<form class="fila pagar" id="c-pagar"><label>Monto<input type="number" name="monto" min="1" step="1" value="${saldo(c)}" required></label>
-          <label>Medio de pago<select name="medio">${opciones(MEDIOS, 'Efectivo')}</select></label><button class="btn">Registrar pago</button></form>` : ''}
+        ${(cobros?.simuladas(c) || []).map((x, i) => `<button type="button" class="btn chico sec" data-boleta="${i}">Ver boleta simulada N° ${esc(x.folio)}</button>`).join(' ')}
+        ${c.estado !== 'anulada' && saldo(c) > 0 ? `<form class="pagar cobro" id="c-pagar" novalidate><fieldset><legend>¿Cómo paga?</legend><div class="botones-radio">${MEDIOS.map(m => `<label><input type="radio" name="medio" value="${m}"${m === 'Efectivo' ? ' checked' : ''}><span>${m}</span></label>`).join('')}</div></fieldset>
+          <label>Monto<input type="number" inputmode="numeric" name="monto" min="1" step="1" value="${saldo(c)}" required></label>
+          <div id="c-efectivo"><label>Recibido<input type="number" inputmode="numeric" name="recibido" min="0" step="1" placeholder="Monto justo"></label><div class="fila" id="c-billetes"></div></div>
+          <div id="c-tarjeta" hidden><p class="sutil">Cobra en tu máquina y registra el pago cuando diga <b>Aprobado</b>.</p><label>N° de operación (opcional)<input name="operacion" maxlength="40" autocomplete="off"></label></div>
+          <p id="c-vuelto" aria-live="polite"></p><p class="sutil" id="c-parte">Si paga con dos medios, cambia el monto y registra cada parte.</p>
+          <button class="btn">Registrar pago</button></form>` : ''}
         <div class="acciones" style="margin-top:12px">
           ${esAdmin() && c.estado !== 'anulada' && c.id && cuenta.items?.length ? '<button type="button" class="btn peligro" id="c-anular">Anular cuenta</button>' : ''}
           ${c.estado !== 'anulada' && saldo(c) > 0 ? '<button type="button" class="btn sec" id="c-pedir">Pedir pago</button>' : ''}
+          ${cobros?.porEmitir(c) ? `<button type="button" class="btn" id="c-emitir">Emitir boleta simulada · ${pesos(cobros.porEmitir(c))}</button>` : ''}
           ${c.estado !== 'anulada' && c.pagado > 0 ? '<button type="button" class="btn sec" id="c-doc">Boleta o factura</button>' : ''}
           ${c.items.length ? '<button type="button" class="btn sec" id="c-pdf">Comprobante PDF</button>' : ''}
           <button type="button" class="btn" data-cerrar>Listo</button></div>`;
@@ -264,18 +274,34 @@ export function crearGestion(h) {
         aviso = ''; c = await intentar(() => quitarItem(c, b.dataset.q), 'Quitado'); movs = await db().filas('movimientos'); pintar();
       });
       const fp = caja.querySelector('#c-pagar');
+      if (fp) {
+        const leerCobro = () => ({ monto: fp.monto.value, medio: fp.medio.value, recibido: fp.recibido.value, operacion: fp.operacion.value });
+        const ajustar = () => {
+          const v = leerCobro(), ef = v.medio === 'Efectivo', monto = Math.round(Number(v.monto) || 0), aCobrar = redondear(monto);
+          fp.querySelector('#c-efectivo').hidden = !ef; fp.querySelector('#c-tarjeta').hidden = !esTarjeta(v.medio);
+          if (ef) fp.querySelector('#c-billetes').innerHTML = billetes(aCobrar).map(b => `<button type="button" class="btn chico sec" data-b="${b}">${b === aCobrar ? 'Justo ' : ''}${pesos(b)}</button>`).join('');
+          const x = ef && monto > 0 ? armarPago(v, saldo(c)) : null;
+          fp.querySelector('#c-vuelto').innerHTML = !x ? '' : `${aCobrar !== monto ? `<span>A cobrar en efectivo <b>${pesos(aCobrar)}</b> (redondeo por ley)</span>` : ''}${x.error && v.recibido !== '' ? `<span class="falta">${esc(x.error)}</span>` : x.vuelto ? `<span>Vuelto <b class="vuelto">${pesos(x.vuelto)}</b></span>` : ''}`;
+          fp.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { fp.recibido.value = b.dataset.b; ajustar(); fp.querySelector(`[data-b="${b.dataset.b}"]`)?.focus(); });
+        };
+        fp.oninput = ajustar; ajustar();
+      }
       if (fp) fp.onsubmit = async e => {
-        e.preventDefault(); const v = datosForm(fp);
+        e.preventDefault(); const cobro = { monto: fp.monto.value, medio: fp.medio.value, recibido: fp.recibido.value, operacion: fp.operacion.value };
         if (!c.items.length) return avisar('Agrega al menos un ítem', true);
         // Antes de cobrar se mira si otra persona ya pagó o cambió algo, para no registrar dos veces lo mismo.
-        const boton = fp.querySelector('button'); if (boton.disabled) return; boton.disabled = true;
+        const { error, pago, vuelto } = armarPago(cobro, saldo(c)); if (error) return avisar(error, true);
+        const boton = fp.querySelector('button.btn:not([type])'); if (boton.disabled) return; boton.disabled = true;
         const vista = c;                                     // la sincronización puede ponerla al día por su cuenta
         if (navigator.onLine && db().sincronizar) await Promise.race([db().sincronizar(), new Promise(r => setTimeout(r, 3000))]);
         if (await ponerAlDia().catch(() => false) || c !== vista) { pintar(); return avisar('La cuenta cambió. Revisa el saldo antes de cobrar', true); }
         const antes = c.pagos || [];
-        c.pagos = [...antes, { id: nuevoId(), fecha: new Date().toISOString(), monto: Math.round(v.monto), medio: v.medio, por: yo()?.id || null }];
-        try { c = await intentar(() => guardarCuenta(c), 'Pago registrado'); aviso = ''; } catch { c.pagos = antes; recalcular(c); }
+        c.pagos = [...antes, { id: nuevoId(), fecha: new Date().toISOString(), ...pago, por: yo()?.id || null }];
+        try { c = await intentar(() => guardarCuenta(c), vuelto ? `Pago registrado. Entrega ${pesos(vuelto)} de vuelto` : 'Pago registrado'); aviso = ''; }
+        catch { c.pagos = antes; recalcular(c); return pintar(); }
+        ultimoVuelto = vuelto;
         pintar();
+        if (!saldo(c) && cobros?.automatica()) await emitir();
       };
       caja.querySelectorAll('[data-qp]').forEach(b => b.onclick = async () => {
         const p = c.pagos.find(x => x.id === b.dataset.qp);
@@ -294,6 +320,8 @@ export function crearGestion(h) {
         c.estado = 'anulada'; c = await intentar(() => guardarCuenta(c), 'Cuenta anulada'); pintar();
       });
       caja.querySelector('#c-pedir')?.addEventListener('click', () => cobros.pedirPago(saldo(c), pac));
+      caja.querySelector('#c-emitir')?.addEventListener('click', async e => { e.target.disabled = true; await emitir(); if (e.target.isConnected) e.target.disabled = false; });
+      caja.querySelectorAll('[data-boleta]').forEach(b => b.onclick = () => cobros.verBoleta(c, cobros.simuladas(c)[b.dataset.boleta], pac));
       caja.querySelector('#c-doc')?.addEventListener('click', () => cobros.dialogoDocumentos(c, null, pagos => { c.pagos = pagos; pintar(); }));
       caja.querySelector('#c-pdf')?.addEventListener('click', () => comprobante(c, pac).catch(e => avisar('No se pudo generar: ' + e.message, true)));
     };
@@ -349,7 +377,8 @@ export function crearGestion(h) {
     };
     const hoy = hoyISO();
     const pagosHoy = cuentas.filter(c => c.estado !== 'anulada').flatMap(c => (c.pagos || []).filter(p => fechaISO(new Date(p.fecha)) === hoy).map(p => ({ ...p, cuenta: c })));
-    const porMedio = Object.fromEntries(MEDIOS.map(m => [m, 0])); pagosHoy.forEach(p => porMedio[p.medio] = (porMedio[p.medio] || 0) + Number(p.monto));
+    const porMedio = Object.fromEntries(MEDIOS.map(m => [m, 0])); pagosHoy.forEach(p => porMedio[p.medio] = (porMedio[p.medio] || 0) + enCaja(p));
+    const redondeo = pagosHoy.reduce((s, p) => s + enCaja(p) - Number(p.monto), 0);
     const abiertas = cuentas.filter(c => c.estado === 'abierta').sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
     const revisar = cuentas.filter(c => deMas(c) || (c.estado === 'anulada' && porRevisar(c)));
     const porCobrar = cuentas.filter(c => c.estado !== 'anulada').reduce((s, c) => s + saldo(c), 0);
@@ -377,6 +406,7 @@ export function crearGestion(h) {
         pest.innerHTML = `<div class="v-kpis">${MEDIOS.filter(m => porMedio[m] || m === 'Efectivo').map(m => `<div class="v-kpi"><span>${m}</span><b>${pesos(porMedio[m])}</b></div>`).join('')}</div>
           <div class="fila" style="margin:12px 0"><button class="btn" id="cerrar-caja">${cierres.length ? 'Cerrar caja otra vez' : 'Cerrar caja del día'}</button>
           ${cierres.map(x => `<span class="chip ${x.diferencia ? 'vencida' : 'confirmada'}">Cerrada ${esc(fechaHora(x.creado))} · diferencia ${pesos(x.diferencia || 0)}</span>`).join(' ')}</div>
+          ${redondeo ? `<p class="sutil">El efectivo incluye ${redondeo < 0 ? '−' : '+'}${pesos(Math.abs(redondeo))} por redondeo a la decena.</p>` : ''}
           <h2>Pagos de hoy</h2>` + (await listaCuentas([...new Map(pagosHoy.map(p => [p.cuenta.id, p.cuenta])).values()]));
         enlazar(pagosHoy.map(p => p.cuenta));
         pest.querySelector('#cerrar-caja').onclick = () => dialogo(`<h2>Cierre de caja · ${esc(fechaCorta(hoy))}</h2><form class="grid" id="f-cierre">

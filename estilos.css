@@ -548,3 +548,20 @@ label.btn:focus-within{outline:3px solid var(--azul);outline-offset:2px}
 .cita-portal{flex-wrap:wrap}
 .cita-portal>.fila{width:100%;justify-content:flex-end}
 #f-reserva [hidden]{display:none}
+
+/* Cobro en Caja */
+form.cobro{display:grid;gap:12px;align-items:start}
+form.cobro [hidden]{display:none}
+form.cobro fieldset{border:0;padding:0;margin:0;min-width:0}form.cobro legend{font-size:13px;color:var(--gris);padding:0 0 6px}
+form.cobro>.btn{min-height:48px;justify-content:center;text-align:center}
+form.cobro p{margin:0}
+#c-efectivo,#c-tarjeta{display:grid;gap:8px}
+.botones-radio{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+form.pagar .botones-radio label{position:relative;display:block;margin:0}
+.botones-radio input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.botones-radio span{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--borde);border-radius:9px;background:#fff;font-weight:600;font-size:14px;color:var(--azul)}
+.botones-radio input:checked+span{background:var(--azul);color:#fff;border-color:var(--azul)}
+.botones-radio input:focus-visible+span{outline:3px solid var(--azul);outline-offset:2px}
+#c-billetes .btn{min-height:44px}
+#c-vuelto{display:grid;gap:4px}#c-vuelto:empty{display:none}#c-vuelto .vuelto{font-size:22px;color:var(--azul)}#c-vuelto .falta{color:var(--mal);font-weight:600}
+.vuelto-listo{background:#e3f5ea;color:var(--ok);border-radius:10px;padding:10px 14px;margin:8px 0;font-size:18px}

@@ -73,7 +73,9 @@ const HOSPITAL = T('Hospital y cirugías (plan Profesional)',
   'Cirugías con preoperatorio, monitoreo y consentimiento firmado por el tutor en pantalla.');
 const COBRAR = T('Cobrar (plan Básico o superior)',
   'En la ficha toca <b>Cuenta</b>: ves lo cargado en la atención. Agrega lo que falte.',
-  'Elige el medio de pago y toca <b>Registrar pago</b>.',
+  'Elige cómo paga y toca <b>Registrar pago</b>. En efectivo, escribe lo <b>Recibido</b> y la app calcula el vuelto.',
+  'Si paga con dos medios, cambia el monto y registra cada parte. Con tarjeta, cobra primero en tu máquina.',
+  'El efectivo se redondea a la decena, como pide la ley. La boleta conserva el monto exacto.',
   '<b>Caja</b> muestra las cuentas abiertas: al cerrar el día deben quedar en cero.');
 const BOLETAS = T('Pagos y boletas (plan Básico o superior)',
   'El administrador elige en <b>Boletas → Cómo cobro</b> qué documentos emite la clínica y agrega su cuenta bancaria o link de pago.',
