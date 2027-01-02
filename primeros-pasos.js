@@ -26,7 +26,7 @@ export async function mostrarPasos(el, yo, datos, ir) {
   el.insertAdjacentHTML('afterbegin', `<section class="tarjeta" id="primeros-pasos"><div class="fila"><h2 class="crece" style="margin:0">Antes de tu primera consulta</h2>
       <span class="sutil">${lista.length - faltan} de ${lista.length} listos</span><button type="button" class="btn chico sec" id="pasos-ocultar">Ocultar</button></div>
     <div class="lista" style="margin-top:10px">${lista.map(p => `<div class="item"><span class="crece"><b>${p.texto}</b>${p.listo ? '' : `<span class="sutil">${p.ayuda}</span>`}</span>
-      ${p.listo ? '<span class="chip confirmada">Listo</span>' : `<button type="button" class="btn chico" data-paso="${p.id}" aria-label="${p.texto}">Hacer</button>`}</div>`).join('')}</div></section>`);
+      ${p.listo ? '<span class="chip confirmada">Listo</span>' : `<button type="button" class="btn chico" data-paso="${p.id}" aria-label="Hacer: ${p.texto}">Hacer</button>`}</div>`).join('')}</div></section>`);
   el.querySelector('#pasos-ocultar').onclick = () => { try { localStorage.setItem(clave(yo), 'oculta'); } catch { /* sin almacenamiento */ } el.querySelector('#primeros-pasos').remove(); };
   el.querySelectorAll('[data-paso]').forEach(b => b.onclick = () => ir[b.dataset.paso]());
 }

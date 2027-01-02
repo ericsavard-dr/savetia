@@ -195,7 +195,7 @@ export async function generarCarnet({ clinica = {}, paciente, tutor = {}, vacuna
   };
   const grupos = [['Vacunas', vacunas.filter(v => v.tipo === 'Vacuna')],
     ['Antiparasitarios', vacunas.filter(v => /Antiparasitario/.test(v.tipo))], ['Otros', vacunas.filter(v => v.tipo === 'Otro')]];
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = new Date().toLocaleDateString('sv-SE');   // fecha del equipo: en UTC, desde las 21:00 ya sería mañana
   if (!vacunas.length) { pdf.setFont('helvetica', 'italic').setFontSize(10).setTextColor(...gris).text('Sin vacunas ni antiparasitarios registrados.', M, y + 4); }
   grupos.filter(([, l]) => l.length).forEach(([titulo, lista]) => {
     if (y > H - 50) { pdf.addPage(); y = M; }

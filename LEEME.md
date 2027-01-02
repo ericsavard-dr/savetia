@@ -118,7 +118,8 @@ Las recetas y órdenes no se informan al SII (solo boletas y facturas). Próximo
 
 ## Archivos
 - `index.html`, `app.js`, `datos.js`, `documentos.js`, `estilos.css`: la app. `local.js`: copia local y sincronización. `diagramas.js`: odontograma y mapa del cuerpo. `bianca.js`: asistente del tutor. `orientacion.js`: pasos por síntomas (los de Miko). `vendedor.js`: panel del vendedor. `suscripcion.js`: pantalla y pago de la suscripción.
-- `pruebas/`: prueba automática de trabajo sin señal y sincronización entre dos equipos (servidor falso + Playwright). `verificar.html`, `verificar.js`: verificación pública.
+- `pruebas/`: pruebas automáticas de trabajo sin señal, Caja, precios y archivos de la app instalada. Se corren con `cd pruebas && npm ci && npm test`, y solas en GitHub con cada cambio.
+- `.claude/skills/`: guías que usa Claude al trabajar en este repositorio (Supabase, base de datos, diseño y accesibilidad). `verificar.html`, `verificar.js`: verificación pública.
 - `config.js`: conexión a Supabase y nombre del producto.
 - `sw.js`, `manifest.webmanifest`, `iconos/`: instalación y uso sin señal.
 - `vendor/`: librerías incluidas (Supabase 2.120.1, jsPDF 4.2.1, qrcode 1.5.4).

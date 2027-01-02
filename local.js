@@ -2,7 +2,7 @@
 // Lo que se cambia sin señal queda en una cola y se sube al volver la conexión; luego se bajan los cambios del resto del equipo.
 // Si dos personas cambian lo mismo sin conexión, queda el último cambio que llega. Las cuentas de Caja no: se juntan (cuentas.js).
 
-import { juntar, subirCuenta } from './cuentas.js';
+import { juntar, subirCuenta, falla } from './cuentas.js';
 
 const TABLAS = ['clinicas', 'perfiles', 'invitaciones', 'tutores', 'pacientes', 'consultas', 'vacunas', 'citas', 'documentos', 'bloqueos',
   'productos', 'movimientos', 'cuentas', 'cierres_caja', 'hospitalizaciones', 'cirugias', 'examenes', 'presupuestos', 'peluqueria', 'solicitudes', 'campanas', 'proveedores', 'compras', 'turnos'];
@@ -12,7 +12,9 @@ const uuid = () => crypto.randomUUID();
 const copia = x => (x == null ? x : JSON.parse(JSON.stringify(x)));
 const limpiarBusqueda = q => String(q || '').replace(/[,()*%\\]/g, ' ').trim().toLowerCase();
 const contiene = (a, q) => String(a || '').toLowerCase().includes(q);
-const esErrorDeRed = e => !navigator.onLine || /fetch|network|Failed|Load failed|timeout/i.test(String(e?.message || e));
+// Sin señal, servidor caído o sesión por renovar: el cambio espera en la cola y se reintenta.
+const PASAJEROS = new Set([401, 408, 429, 502, 503, 504]);
+const esErrorDeRed = e => !navigator.onLine || PASAJEROS.has(e?.status) || /fetch|network|Failed|Load failed|timeout/i.test(String(e?.message || e));
 
 function abrir(nombre) {
   return new Promise((ok, mal) => {
@@ -36,6 +38,12 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
   const poner = (t, filas) => new Promise((ok, mal) => {
     const x = tx(t, 'readwrite'); filas.forEach(f => x.objectStore(t).put(f)); x.oncomplete = ok; x.onerror = () => mal(x.error);
   });
+  // El dato y su lugar en la cola se guardan juntos: si la app se cierra justo ahí, quedan los dos o ninguno.
+  const ponerYEncolar = (t, fila, op) => new Promise((ok, mal) => {
+    const x = tx([t, 'cola'], 'readwrite');
+    if (fila) x.objectStore(t).put(fila); else x.objectStore(t).delete(op.id);
+    x.objectStore('cola').add(op); x.oncomplete = ok; x.onerror = x.onabort = () => mal(x.error);
+  });
   const quitar = (t, id) => prom(tx(t, 'readwrite').objectStore(t).delete(id));
   const meta = { get: k => prom(tx('meta').objectStore('meta').get(k)), set: (k, v) => prom(tx('meta', 'readwrite').objectStore('meta').put(v, k)) };
   const cola = { todas: () => todos('cola'), agregar: op => prom(tx('cola', 'readwrite').objectStore('cola').add(op)), quitar: n => prom(tx('cola', 'readwrite').objectStore('cola').delete(n)) };
@@ -53,8 +61,7 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
     const previa = fila.id ? await uno(tabla, fila.id) : null;
     const nueva = previa ? { ...previa, ...fila } : { id: fila.id || uuid(), creado: new Date().toISOString(), ...fila };
     nueva.actualizado = new Date().toISOString();
-    await poner(tabla, [sinUniones(nueva)]);
-    await cola.agregar({ op: previa ? 'actualizar' : 'crear', tabla, id: nueva.id, fila: previa ? sinUniones(fila) : sinUniones(nueva) });
+    await ponerYEncolar(tabla, sinUniones(nueva), { op: previa ? 'actualizar' : 'crear', tabla, id: nueva.id, fila: previa ? sinUniones(fila) : sinUniones(nueva) });
     pronto();
     return copia(nueva);
   }
@@ -66,8 +73,7 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
     let nueva = { creado: new Date().toISOString(), ...fila, id: fila.id || uuid() };
     if (previa) { const r = juntar(previa, fila, base); nueva = r.cuenta; await anotarCruce(r.cruce); }
     nueva.actualizado = new Date().toISOString();
-    await poner('cuentas', [nueva]);
-    await cola.agregar({ op: previa ? 'actualizar' : 'crear', tabla: 'cuentas', id: nueva.id, fila: previa ? fila : nueva, base });
+    await ponerYEncolar('cuentas', nueva, { op: previa ? 'actualizar' : 'crear', tabla: 'cuentas', id: nueva.id, fila: previa ? fila : nueva, base });
     pronto();
     return copia(nueva);
   }
@@ -91,7 +97,7 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
     for (const op of await cola.todas()) {
       try {
         if (op.op === 'borrar') {
-          const { error } = await sb.from(op.tabla).delete().eq('id', op.id); if (error) throw error;
+          const r = await sb.from(op.tabla).delete().eq('id', op.id); if (r.error) throw falla(r);
         } else if (op.op === 'enviar') {
           const doc = await uno('documentos', op.id);
           if (!doc) { await cola.quitar(op.n); continue; }
@@ -112,8 +118,19 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
           if (op.op === 'actualizar' || SOLO_ACTUALIZAR.has(op.tabla)) { const { id, ...resto } = fila; q = sb.from(op.tabla).update(resto).eq('id', op.id); }
           else if (op.tabla === 'documentos') q = sb.from(op.tabla).insert(fila);
           else q = sb.from(op.tabla).upsert(fila);
-          const { data, error } = await q.select().maybeSingle(); if (error) throw error;
-          if (data) await poner(op.tabla, [data]);
+          let r = await q.select().maybeSingle();
+          // La receta ya había llegado, pero la respuesta se perdió con la señal: no es un rechazo.
+          if (r.error?.code === '23505' && op.tabla === 'documentos' && op.op === 'crear') {
+            const ya = await sb.from('documentos').select('*').eq('id', op.id).maybeSingle();
+            if (ya.error) throw falla(ya);
+            if (ya.data) r = ya;
+          }
+          if (r.error) throw falla(r);
+          // La base responde "sin error" aunque no haya cambiado ninguna fila.
+          if (!r.data) throw new Error('Ya no está en la nube o no tienes permiso para cambiarlo');
+          // Si hay cambios más nuevos de la misma fila esperando en la cola, se mantienen a la vista.
+          const luego = (await cola.todas()).filter(o => o.n !== op.n && o.tabla === op.tabla && o.id === op.id && o.op !== 'enviar');
+          if (!luego.some(o => o.op === 'borrar')) await poner(op.tabla, [Object.assign({}, r.data, ...luego.map(o => o.fila))]);
         }
         await cola.quitar(op.n);
       } catch (e) {
@@ -131,9 +148,12 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
     const marcas = (await meta.get('marcas')) || {};
     const enEspera = async () => new Set([...await cola.todas(), ...errores.map(x => x.op).filter(Boolean)].map(o => o.tabla + ':' + o.id));   // lo rechazado tampoco se pisa
     for (const t of TABLAS) {
+      let tras = null;                                        // última fila de la página anterior
       for (;;) {
-        let q = sb.from(t).select('*').order('actualizado').limit(500);
-        if (marcas[t]) q = q.gt('actualizado', marcas[t]);
+        let q = sb.from(t).select('*').order('actualizado').order('id').limit(500);
+        // Muchas filas pueden tener la misma fecha (una importación, un cambio masivo): se sigue desde la última, no solo desde su fecha.
+        if (tras) q = q.or(`actualizado.gt."${tras.actualizado}",and(actualizado.eq."${tras.actualizado}",id.gt."${tras.id}")`);
+        else if (marcas[t]) q = q.gt('actualizado', marcas[t]);
         const { data, error } = await q;
         // Una tabla nueva que la base aún no tiene (falta volver a correr esquema.sql) no detiene la sincronización del resto.
         if (error && OPCIONALES.has(t) && /does not exist|not find|42P01|PGRST205|no table/i.test(`${error.code} ${error.message}`)) break;
@@ -141,7 +161,7 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
         if (!data.length) break;
         const pendientes = await enEspera();                  // se mira recién ahora, por si se guardó algo mientras bajaba
         await poner(t, data.filter(f => !pendientes.has(t + ':' + f.id))); recibidos += data.length;
-        marcas[t] = data[data.length - 1].actualizado;
+        tras = data[data.length - 1]; marcas[t] = tras.actualizado;
         if (data.length < 500) break;
       }
     }
@@ -153,7 +173,9 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
     return recibidos;
   }
 
+  let cerrado = false;
   function sincronizar() {
+    if (cerrado) return Promise.resolve(false);
     if (sincronizando) return sincronizando;
     if (!navigator.onLine) { avisarEstado(); return Promise.resolve(false); }
     sincronizando = (async () => {
@@ -162,18 +184,21 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
       try {
         // Si la clínica caducó no se sube ni se baja nada: lo pendiente queda guardado en este equipo.
         if (permitido && !(await permitido())) { oyentes.forEach(f => f({ caducada: true })); return false; }
+        // Sin una sesión vigente la base no ve ninguna fila: se espera a que se renueve.
+        if (!(await sb.auth.getSession()).data.session) throw new Error('sesión por renovar');
         await subir(); nuevos = await bajar(); ultimo = new Date().toISOString(); await meta.set('ultima_sync', ultimo); return true; }
       catch (e) { console.warn('Sincronización pendiente:', e.message || e); return false; }
-      finally { sincronizando = null; await avisarEstado(); if (nuevos) oyentes.forEach(f => f({ cambio: true })); }
+      finally { sincronizando = null; if (!cerrado) await avisarEstado(); if (nuevos && !cerrado) oyentes.forEach(f => f({ cambio: true })); }
     })();
     return sincronizando;
   }
   let temporizador;
   function pronto() { clearTimeout(temporizador); temporizador = setTimeout(sincronizar, 800); avisarEstado(); }
-  window.addEventListener('online', () => sincronizar());
-  window.addEventListener('offline', () => avisarEstado());
-  setInterval(sincronizar, 60000);
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && sincronizar());
+  const oyente = new AbortController(), hasta = { signal: oyente.signal };
+  window.addEventListener('online', () => sincronizar(), hasta);
+  window.addEventListener('offline', () => avisarEstado(), hasta);
+  const reloj = setInterval(sincronizar, 60000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && sincronizar(), hasta);
 
   const conTutor = async p => ({ ...p, tutor: p.tutor_id ? (await uno('tutores', p.tutor_id)) || null : null });
   const entre = (x, a, b) => x >= a && x < b;
@@ -184,7 +209,7 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
     // Vuelve a bajar todo, aunque ya haya una copia: se usa cuando la cuenta cambia de clínica.
     async bajarTodo() { if (sincronizando) await sincronizando; await meta.set('marcas', null); return sincronizar(); },
     async pendientes() { return (await cola.todas()).length + errores.filter(x => x.op).length; },
-    cerrar() { idb.close(); },
+    cerrar() { cerrado = true; clearInterval(reloj); clearTimeout(temporizador); oyente.abort(); oyentes.clear(); idb.close(); },
     sincronizar, estado, alCambiar: f => { oyentes.add(f); return () => oyentes.delete(f); },
     // Vuelve a poner en la cola los cambios que la base rechazó, en el mismo orden.
     async reintentarErrores() {
@@ -282,7 +307,7 @@ export async function crearLocal(sb, usuarioId, { generarPDFBase64, permitido } 
       await quitar('pacientes', pid); if (conTutor && p?.tutor_id) await quitar('tutores', p.tutor_id);
       pronto();
     },
-    async borrar(tabla, id) { await quitar(tabla, id); await cola.agregar({ op: 'borrar', tabla, id }); pronto(); },
+    async borrar(tabla, id) { await ponerYEncolar(tabla, null, { op: 'borrar', tabla, id }); pronto(); },
     async filas(tabla) { return todos(tabla); },
     guardarFila: (tabla, fila, base) => tabla === 'cuentas' ? guardarCuenta(fila, base) : guardar(tabla, fila),
     // Avisos de cuentas que también cambió otra persona.

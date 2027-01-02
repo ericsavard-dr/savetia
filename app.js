@@ -61,7 +61,7 @@ const opciones = (lista, sel) => lista.map(o => `<option${o === sel ? ' selected
 function avisar(texto, mal = false) {
   const a = document.getElementById('aviso');
   a.textContent = texto; a.className = 'ver' + (mal ? ' mal' : '');
-  clearTimeout(avisar.t); avisar.t = setTimeout(() => a.className = '', 3200);
+  clearTimeout(avisar.t); avisar.t = setTimeout(() => a.className = '', mal ? 8000 : 3200);
 }
 function datosForm(form) {
   const o = {};
@@ -199,7 +199,7 @@ async function accesoVigente(id) {
 function pantallaCaducada(usuario) {
   if (document.getElementById('caducada')) return;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
-  $app.innerHTML = `<div class="login" id="caducada"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+  $app.innerHTML = `<div class="login" role="main" id="caducada"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <h1>El acceso de tu clínica terminó</h1>
     <p>Tus datos se conservan. Para volver a usar SaVetia o pedir una copia, escribe a <a href="mailto:${esc(VENTAS_CORREO)}">${esc(VENTAS_CORREO)}</a>.</p>
     <div class="fila">${botonWhatsApp('Hola, el acceso de mi clínica a SaVetia terminó y quiero hablar con ustedes.')}<button class="btn" id="reintentar">Volver a intentar</button><button class="btn sec" id="salir">Cerrar sesión</button></div></div></div>`;
@@ -217,7 +217,7 @@ async function entrar(usuario) {
     permitido: () => accesoVigente(usuario.id) });
   localStorage.setItem('app-vet-usuario', usuario.id);
   if (!(await db.tieneDatos())) {
-    if (!navigator.onLine) { $app.innerHTML = '<div class="login"><div class="tarjeta"><h1>Sin conexión</h1><p>La primera vez en este equipo se necesita internet para descargar los datos de la clínica.</p></div></div>'; return; }
+    if (!navigator.onLine) { $app.innerHTML = '<div class="login" role="main"><div class="tarjeta"><h1>Sin conexión</h1><p>La primera vez en este equipo se necesita internet para descargar los datos de la clínica.</p></div></div>'; return; }
     $app.innerHTML = '<p class="cargando">Descargando los datos de la clínica a este equipo…</p>';
     await db.sincronizar();
   } else db.sincronizar();
@@ -272,7 +272,7 @@ async function entrar(usuario) {
     equipo = await db.perfiles(); yo = equipo.find(p => p.id === usuario.id);
   }
   if (!yo || !yo.activo) {
-    $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+    $app.innerHTML = `<div class="login" role="main"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
       <h1>Cuenta sin acceso</h1><p>Tu cuenta (${esc(usuario.email || '')}) no está activa en la clínica. Pide al administrador que la active en Equipo.</p>
       <button class="btn sec" id="salir">Cerrar sesión</button></div></div>`;
     document.getElementById('salir').onclick = () => sb.auth.signOut();
@@ -331,7 +331,7 @@ async function dialogoRechazados() {
 
 // Se registró como tutor, pero ninguna clínica tiene su correo en una ficha.
 function pantallaTutorSinFicha(usuario) {
-  $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+  $app.innerHTML = `<div class="login" role="main"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <h1>Aún no encontramos a tu mascota</h1>
     <p>Pide a tu veterinaria que agregue <b>${esc(usuario.email)}</b> en la ficha de tu mascota. Después toca <b>Buscar de nuevo</b>.</p>
     <div class="fila"><button class="btn" id="buscar">Buscar de nuevo</button><button class="btn sec" id="salir">Cerrar sesión</button></div>
@@ -342,7 +342,7 @@ function pantallaTutorSinFicha(usuario) {
 }
 
 function pantallaCrearClinica(usuario, verMascota = null) {
-  $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+  $app.innerHTML = `<div class="login" role="main"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <h1>Registra tu clínica</h1>
     <p class="sutil">Tu cuenta (${esc(usuario.email)}) aún no pertenece a ninguna clínica. Si te invitaron, pide que usen este mismo correo. Si no, crea la tuya: quedarás como administrador.</p>
     <p class="sutil"><b>¿Eres tutor de una mascota?</b> ${verMascota ? '<a href="#" id="ver-mascota">Ver el historial de mi mascota</a>' : 'Pide a tu veterinaria que registre este correo en la ficha de tu mascota y vuelve a entrar para ver su historial.'}</p>
@@ -379,7 +379,7 @@ function entrarDemo() {
 }
 
 function pantallaSinConfigurar() {
-  $app.innerHTML = `<div class="login"><div class="tarjeta ancha"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+  $app.innerHTML = `<div class="login" role="main"><div class="tarjeta ancha"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <p class="sutil" style="text-align:center">Prueba la app con datos de ejemplo que quedan solo en este equipo. Elige cómo quieres verla:</p>
     <div class="versiones">
       <button class="version" id="demo"><b>Clínica veterinaria</b><span>Administrador, veterinario o recepción: agenda, fichas, recetas y equipo.</span></button>
@@ -477,7 +477,7 @@ function pantallaCodigo(correo, tipo = null) {
   tipo ||= esperaCorreo()?.correo === correo ? esperaCorreo().tipo : 'veterinaria';
   localStorage.setItem(CLAVE_ESPERA, JSON.stringify({ correo, tipo, en: Date.now() }));
   const tutor = tipo === 'tutor';
-  $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+  $app.innerHTML = `<div class="login" role="main"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <h1>${tutor ? 'Revisa tu correo' : 'Escribe tu código'}</h1>
     <p class="sutil">${tutor ? `Enviamos un mensaje a <b>${esc(correo)}</b>. Toca el botón <b>Entrar a SaVetia</b> que viene ahí. No necesitas código.`
       : `Enviamos un código de 6 números a <b>${esc(correo)}</b>. Si no lo ves, revisa el spam. Si eres tutor de una mascota, tu correo trae un botón: tócalo y no necesitas código.`}</p>
@@ -514,7 +514,9 @@ function pantallaCodigo(correo, tipo = null) {
 }
 
 function pantallaLogin(mensaje = '') {
-  $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+  document.title = PRODUCTO;
+  $app.innerHTML = `<div class="login" role="main"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+    <h1 class="solo-lector">Entrar a ${esc(PRODUCTO)}</h1>
     <div id="cuentas-rec" class="cuentas-rec" hidden></div>
     <form id="f-login">
       <div id="l-tipo" class="tipo-cuenta" hidden>
@@ -587,7 +589,7 @@ const cambiarClave = () => {
 };
 
 function pantallaNuevaClave() {
-  $app.innerHTML = `<div class="login"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
+  $app.innerHTML = `<div class="login" role="main"><div class="tarjeta"><img class="logo-marca" src="iconos/savetia-logo.svg" alt="${esc(PRODUCTO)}">
     <h1>Crea tu contraseña</h1>
     <form id="f-clave">
       <label>Tu nombre<input name="nombre" autocomplete="name"></label>
@@ -677,6 +679,7 @@ const GRUPOS_MENU = [
 const leerMenu = () => { try { return JSON.parse(localStorage.getItem('savetia-menu')) || {}; } catch { return {}; } };
 const guardarMenu = m => { try { localStorage.setItem('savetia-menu', JSON.stringify(m)); } catch { /* sin almacenamiento */ } };
 function marco(activa) {
+  document.title = [GRUPOS_MENU.flatMap(([, xs]) => xs).find(([r]) => r === activa)?.[1], PRODUCTO].filter(Boolean).join(' · ');
   const scrollMenu = document.querySelector('nav.menu')?.scrollTop || 0;
   const visibles = GRUPOS_MENU.map(([g, xs]) => [g, xs.filter(([, , rol]) => !rol || rol === yo.rol)]);
   const secciones = visibles.flatMap(([, xs]) => xs);
@@ -898,7 +901,7 @@ async function vistaAgenda(el, r) {
   el.innerHTML = `<div class="cabecera cab-agenda"><h1>Agenda</h1>
       <div class="dia"><a class="btn sec chico" href="${irA(paso(-1))}" aria-label="Anterior">‹</a>
       <a class="btn sec chico" href="${irA(new Date())}">Hoy</a>
-      <input type="date" id="fecha" value="${fechaISO(dia)}">
+      <input type="date" id="fecha" aria-label="Fecha de la agenda" value="${fechaISO(dia)}">
       <a class="btn sec chico" href="${irA(paso(1))}" aria-label="Siguiente">›</a>
       <button class="btn" id="nueva">+ Nueva cita</button></div></div>
     <div class="agenda-barra">

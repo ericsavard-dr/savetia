@@ -170,7 +170,7 @@ export function crearClientes(h) {
     const mes = todas.filter(x => x.estado === 'entregado' && String(x.fecha).slice(0, 7) === dia.slice(0, 7));
     el.innerHTML = `<div class="cabecera"><h1>Peluquería</h1><div class="dia">
         <a class="btn sec chico" href="#/peluqueria?d=${mover(-1)}">‹</a><a class="btn sec chico" href="#/peluqueria">Hoy</a>
-        <input type="date" id="pf" value="${dia}"><a class="btn sec chico" href="#/peluqueria?d=${mover(1)}">›</a>
+        <input type="date" id="pf" aria-label="Día de peluquería" value="${dia}"><a class="btn sec chico" href="#/peluqueria?d=${mover(1)}">›</a>
         <button class="btn" id="nuevo">+ Agendar baño o corte</button></div></div>
       <div class="v-kpis"><div class="v-kpi"><span>Mascotas del día</span><b>${delDia.length}</b></div>
         <div class="v-kpi"><span>Listas para retiro</span><b>${delDia.filter(x => x.estado === 'listo').length}</b></div>
