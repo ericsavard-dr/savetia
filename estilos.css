@@ -565,3 +565,8 @@ form.pagar .botones-radio label{position:relative;display:block;margin:0}
 #c-billetes .btn{min-height:44px}
 #c-vuelto{display:grid;gap:4px}#c-vuelto:empty{display:none}#c-vuelto .vuelto{font-size:22px;color:var(--azul)}#c-vuelto .falta{color:var(--mal);font-weight:600}
 .vuelto-listo{background:#e3f5ea;color:var(--ok);border-radius:10px;padding:10px 14px;margin:8px 0;font-size:18px}
+
+/* Modo prueba: franja fija para no confundirlo con una clínica real */
+#franja-ejemplo{position:sticky;top:0;z-index:40;display:flex;gap:4px;align-items:center;justify-content:center;min-height:44px;padding:0 6px;background:#fff1c2;color:#5c4200;font-size:clamp(12px,3.6vw,13px);white-space:nowrap}
+#franja-ejemplo button{min-height:44px;padding:0 8px;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+#franja-ejemplo~#app :is(nav.menu,.barra-movil){top:44px}#franja-ejemplo~#app nav.menu{height:calc(100vh - 44px)}

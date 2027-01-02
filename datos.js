@@ -81,21 +81,21 @@ export function nube(sb) {
 }
 
 // ---------------- Modo demostración ----------------
-const CLAVE = 'app-vet-demo-v5';
-const H_ERIC = [['09:00','13:00'],['14:00','18:00']];
-const H_ARL = [['13:00','20:00']];
+const CLAVE = 'app-vet-demo-v6';
+const H_UNO = [['09:00','13:00'],['14:00','18:00']];
+const H_DOS = [['13:00','20:00']];
 function semilla() {
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const a = (dias, h, m = 0) => { const d = new Date(hoy); d.setDate(d.getDate() + dias); d.setHours(h, m); return d.toISOString(); };
   const f = dias => { const d = new Date(hoy); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
-  const clinica = { id: 'demo-clinica', nombre: 'Veterinaria Los Andes', rut: '', direccion: "O'Higgins 178", ciudad: 'Los Andes',
-    telefono: '+56 9 7477 7300', correo: 'contacto@vetlosandes.cl', sitio_web: 'https://vetlosandes.cl', logo: null, minutos_cita: 30, zona: 'America/Santiago', reservas: { activa: true }, cobros: { regimen: 'empresa', tarjeta: 'boleta', emision: '' } };
-  const yo = { id: 'demo-yo', clinica_id: clinica.id, nombre: 'Eric Savard', correo: 'demo@vetlosandes.cl', rol: 'admin', agenda_nombre: 'Eric Savard',
-    horario: { 1: H_ERIC, 2: H_ERIC, 3: H_ERIC, 4: H_ERIC, 5: H_ERIC, 6: [['09:00','13:00']] }, rut: '', titulo: 'Médico Veterinario', firma: null, activo: true };
-  const arl = { id: 'demo-arl', clinica_id: clinica.id, nombre: 'Arlette Borie', correo: 'arlette@vetlosandes.cl', rol: 'veterinario', agenda_nombre: 'Arlette Borie',
-    horario: { 1: H_ARL, 2: H_ARL, 3: H_ARL, 4: H_ARL, 5: H_ARL, 6: [['16:00','18:00']] }, titulo: 'Médica Veterinaria', firma: null, activo: true };
-  const t1 = { id: uuid(), nombre: 'Camila Rojas', rut: '18.234.567-8', telefono: '+56 9 8765 4321', correo: 'camila@example.com', direccion: 'Los Andes', acepta_ofertas: true, creado: a(-60, 10) };
-  const t2 = { id: uuid(), nombre: 'Jorge Muñoz', rut: '12.345.678-9', telefono: '9 1234 5678', correo: 'jorge@example.com', direccion: 'San Esteban', acepta_ofertas: false, creado: a(-30, 10) };
+  const clinica = { id: 'demo-clinica', nombre: 'Veterinaria de Ejemplo', rut: '', direccion: 'Calle Inventada 123', ciudad: 'Santiago',
+    telefono: '+56 9 0000 0000', correo: 'clinica@example.com', sitio_web: '', logo: null, minutos_cita: 30, zona: 'America/Santiago', reservas: { activa: true }, cobros: { regimen: 'empresa', tarjeta: 'boleta', emision: '' } };
+  const yo = { id: 'demo-yo', clinica_id: clinica.id, nombre: 'Matías Vergara', correo: 'matias@example.com', rol: 'admin', agenda_nombre: 'Matías Vergara',
+    horario: { 1: H_UNO, 2: H_UNO, 3: H_UNO, 4: H_UNO, 5: H_UNO, 6: [['09:00','13:00']] }, rut: '', titulo: 'Médico Veterinario', firma: null, activo: true };
+  const arl = { id: 'demo-arl', clinica_id: clinica.id, nombre: 'Antonia Leiva', correo: 'antonia@example.com', rol: 'veterinario', agenda_nombre: 'Antonia Leiva',
+    horario: { 1: H_DOS, 2: H_DOS, 3: H_DOS, 4: H_DOS, 5: H_DOS, 6: [['16:00','18:00']] }, titulo: 'Médica Veterinaria', firma: null, activo: true };
+  const t1 = { id: uuid(), nombre: 'Camila Rojas', rut: '11.111.111-1', telefono: '+56 9 0000 0001', correo: 'camila@example.com', direccion: 'Santiago', acepta_ofertas: true, creado: a(-60, 10) };
+  const t2 = { id: uuid(), nombre: 'Jorge Muñoz', rut: '22.222.222-2', telefono: '9 0000 0002', correo: 'jorge@example.com', direccion: 'Maipú', acepta_ofertas: false, creado: a(-30, 10) };
   const p1 = { id: uuid(), tutor_id: t1.id, nombre: 'Luna', especie: 'Perro', raza: 'Mestiza', sexo: 'Hembra', nacimiento: f(-1100), color: 'Café', chip: '', esterilizado: true, alergias: '', notas: '', fallecido: false, creado: a(-60, 10) };
   const p2 = { id: uuid(), tutor_id: t1.id, nombre: 'Michi', especie: 'Gato', raza: 'Doméstico pelo corto', sexo: 'Macho', nacimiento: f(-700), color: 'Negro', esterilizado: true, alergias: 'Penicilina', notas: '', fallecido: false, creado: a(-50, 10) };
   const p3 = { id: uuid(), tutor_id: t2.id, nombre: 'Rocky', especie: 'Perro', raza: 'Akita', sexo: 'Macho', nacimiento: f(-2000), color: 'Rojo', esterilizado: false, alergias: '', notas: 'Nervioso en consulta', fallecido: false, creado: a(-30, 10) };
@@ -117,9 +117,9 @@ function semilla() {
       { id: uuid(), paciente_id: p3.id, tipo: 'Vacuna', producto: 'Antirrábica', fecha: f(-370), proxima: f(-5) }
     ],
     citas: [
-      { id: uuid(), inicio: a(0, 10), duracion_min: 30, veterinario: 'Eric Savard', paciente_id: p1.id, tutor_id: t1.id, tutor_nombre: t1.nombre, telefono: t1.telefono, correo: t1.correo, mascota: 'Luna', especie: 'Perro', motivo: 'Control post gastroenteritis', estado: 'confirmada', origen: 'app' },
-      { id: uuid(), inicio: a(0, 15, 30), duracion_min: 30, veterinario: 'Arlette Borie', tutor_nombre: 'Valentina Pérez', telefono: '9 5555 1212', correo: 'vale@example.com', mascota: 'Toby', especie: 'Perro', motivo: 'Cojea de la pata trasera', estado: 'agendada', origen: 'web' },
-      { id: uuid(), inicio: a(1, 9, 30), duracion_min: 30, veterinario: 'Eric Savard', paciente_id: p3.id, tutor_id: t2.id, tutor_nombre: t2.nombre, telefono: t2.telefono, correo: t2.correo, mascota: 'Rocky', especie: 'Perro', motivo: 'Vacuna antirrábica', estado: 'agendada', origen: 'app' },
+      { id: uuid(), inicio: a(0, 10), duracion_min: 30, veterinario: 'Matías Vergara', paciente_id: p1.id, tutor_id: t1.id, tutor_nombre: t1.nombre, telefono: t1.telefono, correo: t1.correo, mascota: 'Luna', especie: 'Perro', motivo: 'Control post gastroenteritis', estado: 'confirmada', origen: 'app' },
+      { id: uuid(), inicio: a(0, 15, 30), duracion_min: 30, veterinario: 'Antonia Leiva', tutor_nombre: 'Valentina Pérez', telefono: '9 0000 0003', correo: 'vale@example.com', mascota: 'Toby', especie: 'Perro', motivo: 'Cojea de la pata trasera', estado: 'agendada', origen: 'web' },
+      { id: uuid(), inicio: a(1, 9, 30), duracion_min: 30, veterinario: 'Matías Vergara', paciente_id: p3.id, tutor_id: t2.id, tutor_nombre: t2.nombre, telefono: t2.telefono, correo: t2.correo, mascota: 'Rocky', especie: 'Perro', motivo: 'Vacuna antirrábica', estado: 'agendada', origen: 'app' },
       ...citasDeEjemplo(a, hoy)
     ]
   };
@@ -136,11 +136,11 @@ function citasDeEjemplo(a, hoy) {
     if (d === 0 || d === 1) continue;
     const dia = new Date(hoy); dia.setDate(dia.getDate() + d); const sem = dia.getDay();
     if (sem === 0 || (d * 7 + 3) % 5 === 0) continue;
-    const turnos = sem === 6 ? [['Eric Savard', 10, 0]] : [['Eric Savard', 10 + (d & 1), 30 * (d % 2 === 0)], ['Arlette Borie', 15 + (Math.abs(d) % 3), 0]];
-    if (sem !== 6 && d % 3 === 0) turnos.push(['Eric Savard', 12, 0]);
+    const turnos = sem === 6 ? [['Matías Vergara', 10, 0]] : [['Matías Vergara', 10 + (d & 1), 30 * (d % 2 === 0)], ['Antonia Leiva', 15 + (Math.abs(d) % 3), 0]];
+    if (sem !== 6 && d % 3 === 0) turnos.push(['Matías Vergara', 12, 0]);
     for (const [vet, h, m] of turnos) {
       const [mascota, especie, tutor, motivo] = M[k++ % M.length];
-      out.push({ id: uuid(), inicio: a(d, h, m), duracion_min: 30, veterinario: vet, tutor_nombre: tutor, telefono: '9 5555 ' + String(1000 + k * 37).slice(-4),
+      out.push({ id: uuid(), inicio: a(d, h, m), duracion_min: 30, veterinario: vet, tutor_nombre: tutor, telefono: '9 0000 ' + String(1000 + k * 37).slice(-4),
         correo: '', mascota, especie, motivo, estado: d < 0 ? (k % 7 === 0 ? 'no_asistio' : 'atendida') : (k % 4 === 0 ? 'confirmada' : 'agendada'), origen: k % 3 === 0 ? 'web' : 'app' });
     }
   }
@@ -216,7 +216,7 @@ function hospitalDeEjemplo(bd) {
   const manana = new Date(); manana.setDate(manana.getDate() + 1); manana.setHours(9, 0, 0, 0);
   const cirugias = [{ id: uuid(), paciente_id: (p2 || p1).id, fecha: manana.toISOString(), procedimiento: 'Limpieza dental con extracción', estado: 'programada', cirujano_id: yo, asa: 'II', duracion_min: 90,
       preop: { ayuno: false, examenes: true }, monitoreo: [] },
-    ...(p3 ? [{ id: uuid(), paciente_id: p3.id, fecha: h(16), procedimiento: 'Gastropexia por torsión gástrica', estado: 'realizada', cirujano_id: arl, anestesista: 'Eric Savard', asa: 'IV', duracion_min: 120,
+    ...(p3 ? [{ id: uuid(), paciente_id: p3.id, fecha: h(16), procedimiento: 'Gastropexia por torsión gástrica', estado: 'realizada', cirujano_id: arl, anestesista: 'Matías Vergara', asa: 'IV', duracion_min: 120,
       preop: { ayuno: false, examenes: true, consentimiento: true, via: true, peso: true }, protocolo: 'Metadona + midazolam, inducción propofol, isoflurano',
       monitoreo: [{ hora: '22:10', fc: 150, fr: 14, spo2: 97, etco2: 42, temp: 37.4, pas: 98 }, { hora: '22:40', fc: 138, fr: 12, spo2: 98, etco2: 40, temp: 37.0, pas: 104 }],
       descripcion: 'Estómago rotado 180°, sin necrosis. Gastropexia incisional derecha.', postop: 'UCI, analgesia, ayuno 12 h', consentimiento: null }] : [])];
@@ -259,9 +259,9 @@ function adminDeEjemplo(bd) {
   const hoy = new Date(); hoy.setHours(12, 0, 0, 0);
   const a = dias => { const d = new Date(hoy); d.setDate(d.getDate() + dias); return d.toISOString(); };
   const proveedores = [
-    { id: uuid(), nombre: 'Distribuidora VetSur', rut: '76.123.456-7', contacto: 'Paula Riquelme', telefono: '+56 9 8765 4321', correo: 'ventas@vetsur.example', condiciones: 'Pago a 30 días · despacho martes y viernes', activo: true, creado: a(-120) },
-    { id: uuid(), nombre: 'Laboratorio Andino', rut: '77.987.654-3', contacto: 'Jorge Muñoz', telefono: '+56 9 1234 9876', correo: 'pedidos@labandino.example', condiciones: 'Pedido mínimo $150.000', activo: true, creado: a(-100) },
-    { id: uuid(), nombre: 'Alimentos Mascota Feliz', telefono: '+56 9 5555 1111', condiciones: 'Contado', activo: true, creado: a(-60) }];
+    { id: uuid(), nombre: 'Distribuidora VetSur', rut: '76.123.456-7', contacto: 'Paula Riquelme', telefono: '+56 9 0000 0004', correo: 'ventas@vetsur.example', condiciones: 'Pago a 30 días · despacho martes y viernes', activo: true, creado: a(-120) },
+    { id: uuid(), nombre: 'Laboratorio Andino', rut: '77.987.654-3', contacto: 'Jorge Muñoz', telefono: '+56 9 0000 0005', correo: 'pedidos@labandino.example', condiciones: 'Pedido mínimo $150.000', activo: true, creado: a(-100) },
+    { id: uuid(), nombre: 'Alimentos Mascota Feliz', telefono: '+56 9 0000 0006', condiciones: 'Contado', activo: true, creado: a(-60) }];
   const P = n => (bd.productos || []).find(p => p.nombre === n);
   const it = (n, cant, lote = '', venceDias = null) => { const p = P(n); return p && { id: uuid(), producto_id: p.id, nombre: p.nombre, cantidad: cant, costo: p.costo, lote, vence: venceDias ? a(venceDias).slice(0, 10) : '' }; };
   const c1 = [it('Óctuple', 20, 'A123', 200), it('Antirrábica', 20, 'R552', 120)].filter(Boolean);
@@ -515,7 +515,7 @@ export function metricasDemo() {
   // Logos de ejemplo (algunas clínicas aún no suben el suyo: se ven en blanco).
   const logo = (txt, a, b) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="80" height="80" rx="18" fill="url(#g)"/><text x="40" y="51" font-family="Arial,sans-serif" font-size="28" font-weight="700" fill="#fff" text-anchor="middle">${txt}</text></svg>`);
   const cl0 = bd.clinicas?.[0] || {};
-  const propia = { id: 'demo-los-andes', nombre: cl0.nombre || 'Veterinaria Los Andes', ciudad: cl0.ciudad || 'Los Andes', logo: cl0.logo || null, telefono: cl0.telefono || '', correo: cl0.correo || '', direccion: cl0.direccion || '', creado: hace(40), plan: 'Profesional', plan_hasta: en(200),
+  const propia = { id: 'demo-propia', nombre: cl0.nombre || 'Veterinaria de Ejemplo', ciudad: cl0.ciudad || 'Santiago', logo: cl0.logo || null, telefono: cl0.telefono || '', correo: cl0.correo || '', direccion: cl0.direccion || '', creado: hace(40), plan: 'Profesional', plan_hasta: en(200),
     usuarios: n('perfiles'), veterinarios: (bd.perfiles || []).filter(p => p.agenda_nombre).length, tutores: n('tutores'), tutores_portal: 1, pacientes: n('pacientes'),
     consultas_30: cuenta('consultas', 'fecha'), citas_30: cuenta('citas', 'inicio'), citas_web_30: (bd.citas || []).filter(c => c.origen === 'web' && new Date(c.inicio) >= desde && new Date(c.inicio) <= Date.now()).length,
     documentos_30: (bd.documentos || []).filter(d => d.folio != null).length, ultima_actividad: hace(0), consultas_mes: [0, 0, 0, 0, 1, Math.max(1, cuenta('consultas', 'fecha'))] };

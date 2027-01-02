@@ -14,6 +14,7 @@ import { pintarViaje } from './viaje.js';
 import { mostrarPasos } from './primeros-pasos.js';
 import { crearCobros } from './cobros.js';
 import { crearSuscripcion } from './suscripcion.js';
+import * as ejemplo from './ejemplo.js';
 import { montarBianca } from './bianca.js';
 import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
@@ -174,10 +175,8 @@ const llegoDeInvitacion = /type=(invite|recovery)/.test(location.hash);
 
 async function iniciar() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  if (localStorage.getItem('vetlosandes-modo') === 'demo' || !configurado) {
-    if (localStorage.getItem('vetlosandes-modo') === 'demo') return entrarDemo();
-    return pantallaSinConfigurar();
-  }
+  if (ejemplo.activo()) return entrarDemo();
+  if (!configurado) return pantallaSinConfigurar();
   sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   sb.auth.onAuthStateChange((evento) => { if (evento === 'PASSWORD_RECOVERY') pantallaNuevaClave(); if (evento === 'SIGNED_OUT') pantallaLogin(); });
   // Sin señal: se entra con la copia guardada en este equipo.
@@ -381,7 +380,7 @@ function pantallaCrearClinica(usuario, verMascota = null) {
 }
 
 function entrarDemo() {
-  localStorage.setItem('vetlosandes-modo', 'demo');
+  localStorage.setItem('vetlosandes-modo', 'demo'); ejemplo.franja();
   db = demo();
   Promise.all([db.perfiles(), db.clinica()]).then(([p, c]) => { equipo = p; yo = p[0]; clinica = c; arrancarRutas(); });
 }
@@ -539,10 +538,12 @@ function pantallaLogin(mensaje = '') {
       <p class="sutil" id="msg">${esc(mensaje)}</p>
       <a href="#" id="olvide" class="sutil">Olvidé mi contraseña</a>
       <a href="#" id="registro" class="sutil">¿Primera vez? Crear una cuenta</a>
+      <a href="#" id="probar" class="sutil">Probar con datos de ejemplo</a>
       <a href="#" id="ver-instalar" class="sutil">Cómo instalar la app</a>
       <a href="avisos.html" target="_blank" rel="noopener" class="sutil">Términos y privacidad</a>
     </form></div></div>`;
   document.getElementById('ver-instalar').onclick = e => { e.preventDefault(); dialogoInstalar(); };
+  document.getElementById('probar').onclick = e => { e.preventDefault(); ejemplo.entrar(); };
   const f = document.getElementById('f-login'), msg = document.getElementById('msg');
   let creando = false;
   if (f.acepto) f.acepto.disabled = true;   // oculta y sin exigir hasta elegir "Crear una cuenta"
@@ -729,7 +730,7 @@ function marco(activa) {
   });
   document.getElementById('cambiar-clave')?.addEventListener('click', cambiarClave);
   document.getElementById('salir').onclick = async () => {
-    if (db.demo) { localStorage.removeItem('vetlosandes-modo'); location.reload(); return; }
+    if (db.demo) return ejemplo.salir();
     const pend = await db.pendientes();
     if (pend && !confirm(`Hay ${pend} cambio(s) sin guardar en la nube. Si cierras sesión se perderán. ¿Cerrar igual?`)) return;
     db.cerrar(); indexedDB.deleteDatabase('app-vet-' + yo.id); localStorage.removeItem('app-vet-usuario'); borrarBorradores();
@@ -1828,6 +1829,7 @@ function dialogoPedirHora(p, enviar) {
 }
 
 function portalDemo() {
+  ejemplo.franja();
   const d = demo();
   abrirPortalTutor(async () => d.miHistorial('camila@example.com'), () => location.reload(), null, async p => d.actualizarMisDatos('camila@example.com', p),
     { pedirHora: async x => d.pedirHora('camila@example.com', x), horasLibres: async id => d.horasLibres('camila@example.com', id), reservarHora: async x => d.reservarHora('camila@example.com', x), misHoras: async () => d.misHoras('camila@example.com'), anularHora: async id => d.anularHora('camila@example.com', id), cambiarHora: async (id, x) => d.cambiarHora('camila@example.com', id, x), responderPresupuesto: async (id, acepta, nombre) => d.responderPresupuesto('camila@example.com', id, acepta, nombre) });
