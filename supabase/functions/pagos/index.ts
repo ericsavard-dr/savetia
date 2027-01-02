@@ -28,9 +28,9 @@ const CORREO = 'savetia.app@gmail.com';
 
 // Igual que planes.js (precio por mes, con IVA incluido). El servidor manda: si cambian aquí, cambiarlos también allá.
 const PRECIO_MES: Record<string, Record<number, number>> = {
-  'Básico': { 1: 17000, 3: 16800, 6: 16500, 12: 15300 },
-  'Profesional': { 1: 25000, 3: 24400, 6: 22300, 12: 21700 },
-  'Clínica plus': { 1: 31600, 3: 31500, 6: 31200, 12: 30800 }
+  'Básico': { 1: 17990, 3: 17790, 6: 17490, 12: 16490 },
+  'Profesional': { 1: 25990, 3: 25490, 6: 22990, 12: 21990 },
+  'Clínica plus': { 1: 29990, 3: 29990, 6: 29990, 12: 28990 }
 };
 const PERIODO: Record<number, string> = { 1: 'mensual', 3: 'trimestral', 6: 'semestral', 12: 'anual' };
 

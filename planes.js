@@ -3,7 +3,7 @@
 import { VENTAS_WHATSAPP, VENTAS_CORREO, MOSTRAR_PLANES, ETIQUETA_PROFESIONAL } from './config.js';
 
 export const ORDEN = ['Prueba', 'Básico', 'Profesional', 'Clínica plus'];
-export const PRECIO = { 'Prueba': 0, 'Básico': 17000, 'Profesional': 25000, 'Clínica plus': 31600 }; // CLP al mes con IVA incluido, pago mensual
+export const PRECIO = { 'Prueba': 0, 'Básico': 17990, 'Profesional': 25990, 'Clínica plus': 29990 }; // CLP al mes con IVA incluido, pago mensual
 // Suscripción por período: mientras más largo, menor el precio por mes. Valores con IVA incluido, precio por mes.
 export const PERIODOS = [
   { meses: 1, nombre: 'Mensual', corto: '1 mes' },
@@ -14,9 +14,9 @@ export const PERIODOS = [
 // Profesional tiene el mayor descuento a propósito: primero en anual y después en semestral.
 // Precio de lanzamiento.
 export const PRECIO_MES = {
-  'Básico': { 1: 17000, 3: 16800, 6: 16500, 12: 15300 },
-  'Profesional': { 1: 25000, 3: 24400, 6: 22300, 12: 21700 },
-  'Clínica plus': { 1: 31600, 3: 31500, 6: 31200, 12: 30800 }
+  'Básico': { 1: 17990, 3: 17790, 6: 17490, 12: 16490 },
+  'Profesional': { 1: 25990, 3: 25490, 6: 22990, 12: 21990 },
+  'Clínica plus': { 1: 29990, 3: 29990, 6: 29990, 12: 28990 }
 };
 export const precioMes = (plan, meses = 1) => PRECIO_MES[plan]?.[meses] ?? PRECIO[plan] ?? 0;
 export const totalPeriodo = (plan, meses) => precioMes(plan, meses) * meses;
@@ -42,7 +42,7 @@ export const MODULO = {
 export const LIMITES = {
   'Prueba': { pacientes: 15, usuarios: 1 },
   'Básico': { pacientes: Infinity, usuarios: 2 },
-  'Profesional': { pacientes: Infinity, usuarios: 6 },
+  'Profesional': { pacientes: Infinity, usuarios: 10 },
   'Clínica plus': { pacientes: Infinity, usuarios: Infinity }
 };
 // Prueba completa: todas las funciones por un tiempo, con estos topes. La activa el vendedor en su panel.
@@ -55,7 +55,7 @@ export const enPruebaCompleta = (clinica, hasta) => !!hasta && clinica?.plan ===
 export const RESUMEN = {
   'Prueba': ['Agenda, fichas y recordatorios', 'Hasta 15 pacientes', '1 usuario'],
   'Básico': ['Todo lo de la prueba, sin límite de pacientes', 'Caja, control de boletas e inventario', 'Panel con números de la clínica', 'Hasta 2 usuarios'],
-  'Profesional': ['Todo lo del Básico', 'Hospitalización y cirugías', 'Peluquería', 'Clientes: presupuestos, campañas y puntos', 'Hasta 6 usuarios'],
+  'Profesional': ['Todo lo del Básico', 'Hospitalización y cirugías', 'Peluquería', 'Clientes: presupuestos, campañas y puntos', 'Hasta 10 usuarios'],
   'Clínica plus': ['Todo lo del Profesional', 'Compras y proveedores', 'Turnos del equipo', 'Auditoría de cambios', 'Usuarios sin límite']
 };
 export const NOMBRE_MODULO = { caja: 'Caja', boletas: 'Pagos y boletas', inventario: 'Inventario', panel: 'Panel', hospital: 'Hospital', peluqueria: 'Peluquería', clientes: 'Clientes', compras: 'Compras', turnos: 'Turnos', auditoria: 'Auditoría' };

@@ -21,7 +21,7 @@ test('los precios de planes.js y de la función pagos son iguales', async () => 
 
 test('los planes cobran el precio publicado con IVA incluido, igual en la app y en la función pagos', async () => {
   const { PRECIO_MES, aPagar, fijarDescuento } = await import(copiaModulos() + '/planes.js');
-  assert.deepEqual(Object.values(PRECIO_MES).map(x => x[1]), [17000, 25000, 31600]);
+  assert.deepEqual(Object.values(PRECIO_MES).map(x => x[1]), [17990, 25990, 29990]);
   const ts = leer('supabase/functions/pagos/index.ts'), cuerpo = ts.match(/function precioDe\([^)]*\) \{([\s\S]*?)\n\}/)[1];
   const neto = ts.match(/const netoDe = \(total: number\) => (.*);/)[1];
   const servidor = new Function('precio', 'meses', 'conDescuento', `const netoDe = total => ${neto};${cuerpo}`);
