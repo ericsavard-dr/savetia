@@ -545,3 +545,6 @@ label.btn:focus-within{outline:3px solid var(--azul);outline-offset:2px}
 #r-horas span{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--borde);border-radius:9px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--azul)}
 #r-horas input:checked+span{background:var(--azul);color:#fff;border-color:var(--azul)}
 #r-horas input:focus-visible+span{outline:3px solid var(--azul);outline-offset:2px}
+.cita-portal{flex-wrap:wrap}
+.cita-portal>.fila{width:100%;justify-content:flex-end}
+#f-reserva [hidden]{display:none}

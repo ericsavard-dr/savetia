@@ -40,3 +40,14 @@ test('la base y la app usan los mismos servicios y valores de partida', () => {
   assert.ok(sql.includes(`not in (${SERVICIOS_DIRECTOS.map(s => `'${s}'`).join(', ')})`));
   assert.ok(sql.includes(`'anticipacion')::int, ${ANTICIPACION})`)); assert.ok(sql.includes(`'dias')::int, ${DIAS})`));
 });
+
+test('el tutor anula o cambia solo dentro del plazo, y no mueve citas que la clínica alargó', async () => {
+  const { permisos, CAMBIOS } = await import(copiaModulos() + '/reservas.js');
+  const clinica = { minutos_cita: 30, reservas: { activa: true, cambios: 2 } }, ver = (c, k = clinica) => { const p = permisos(c, k, ahora); return [p.anular, p.cambiar]; };
+  assert.deepEqual(ver(cita(10, 0, 30)), [true, true]);   // justo 2 horas antes
+  assert.deepEqual(ver(cita(9, 59, 30)), [false, false]);
+  assert.deepEqual(ver(cita(10, 0, 60)), [true, false]);
+  assert.deepEqual(ver(cita(10, 0, 30), { minutos_cita: 30, reservas: {} }), [false, false]);
+  const sql = readFileSync(APP + 'supabase/reservas-cambios.sql', 'utf8');
+  assert.ok(sql.includes(`'cambios')::int, ${CAMBIOS})`));
+});
