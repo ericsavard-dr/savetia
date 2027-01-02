@@ -2,6 +2,9 @@
 //  - nube(sb): Supabase, la que usan las clínicas (cada una ve solo lo suyo).
 //  - demo(): datos de ejemplo guardados solo en este navegador, para probar la app sin cuenta.
 
+import { llano } from './texto.js';
+import { calcularHoras, permisos, SERVICIOS_DIRECTOS } from './reservas.js';
+import { emisorSimulado } from './cobro.js';
 const limpiarBusqueda = q => String(q || '').replace(/[,()*%\\]/g, ' ').trim();
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === 'x' ? r : (r&3|8)).toString(16); }));
@@ -86,7 +89,7 @@ function semilla() {
   const a = (dias, h, m = 0) => { const d = new Date(hoy); d.setDate(d.getDate() + dias); d.setHours(h, m); return d.toISOString(); };
   const f = dias => { const d = new Date(hoy); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
   const clinica = { id: 'demo-clinica', nombre: 'Veterinaria Los Andes', rut: '', direccion: "O'Higgins 178", ciudad: 'Los Andes',
-    telefono: '+56 9 7477 7300', correo: 'contacto@vetlosandes.cl', sitio_web: 'https://vetlosandes.cl', logo: null, minutos_cita: 30, zona: 'America/Santiago' };
+    telefono: '+56 9 7477 7300', correo: 'contacto@vetlosandes.cl', sitio_web: 'https://vetlosandes.cl', logo: null, minutos_cita: 30, zona: 'America/Santiago', reservas: { activa: true }, cobros: { regimen: 'empresa', tarjeta: 'boleta', emision: '' } };
   const yo = { id: 'demo-yo', clinica_id: clinica.id, nombre: 'Eric Savard', correo: 'demo@vetlosandes.cl', rol: 'admin', agenda_nombre: 'Eric Savard',
     horario: { 1: H_ERIC, 2: H_ERIC, 3: H_ERIC, 4: H_ERIC, 5: H_ERIC, 6: [['09:00','13:00']] }, rut: '', titulo: 'Médico Veterinario', firma: null, activo: true };
   const arl = { id: 'demo-arl', clinica_id: clinica.id, nombre: 'Arlette Borie', correo: 'arlette@vetlosandes.cl', rol: 'veterinario', agenda_nombre: 'Arlette Borie',
@@ -289,6 +292,7 @@ function bloqueosDeEjemplo() {
 export function demo() {
   let bd = JSON.parse(localStorage.getItem(CLAVE) || 'null') || semilla();
   bd.bloqueos ||= bloqueosDeEjemplo();
+  bd.clinicas[0].cobros ||= { regimen: 'empresa', tarjeta: 'boleta', emision: '' };
   if (!bd.productos) Object.assign(bd, gestionDeEjemplo(bd));
   if (!bd.hospitalizaciones) Object.assign(bd, hospitalDeEjemplo(bd));
   if (!bd.peluqueria) Object.assign(bd, clientesDeEjemplo(bd));
@@ -319,7 +323,7 @@ export function demo() {
     else { fila.id = fila.id || uuid(); fila.creado = new Date().toISOString(); bd[tabla].push(fila); auditar(tabla, 'crear', fila); }
     grabar(); return copia(fila);
   };
-  const contiene = (a, q) => String(a || '').toLowerCase().includes(q);
+  const contiene = (a, q) => llano(a).includes(q);
   const puntosDemo = tid => {
     const pct = Number(bd.clinicas[0]?.puntos_pct || 0); if (!pct) return 0;
     const suyas = (bd.cuentas || []).filter(c => c.tutor_id === tid && c.estado !== 'anulada');
@@ -339,13 +343,13 @@ export function demo() {
     async bloqueos() { return copia(bd.bloqueos).sort((a, b) => a.desde.localeCompare(b.desde)); },
     guardarBloqueo: async b => guardar('bloqueos', b),
     async buscarPacientes(q) {
-      q = limpiarBusqueda(q).toLowerCase();
+      q = llano(limpiarBusqueda(q));
       return copia(bd.pacientes.map(conTutor).filter(p => !q || contiene(p.nombre, q) ||
         (p.tutor && (contiene(p.tutor.nombre, q) || contiene(p.tutor.telefono, q) || contiene(p.tutor.rut, q) || contiene(p.tutor.correo, q))))
         .sort((a, b) => (b.creado || '').localeCompare(a.creado || '')));
     },
     async buscarTutores(q) {
-      q = limpiarBusqueda(q).toLowerCase(); if (!q) return [];
+      q = llano(limpiarBusqueda(q)); if (!q) return [];
       return copia(bd.tutores.filter(t => contiene(t.nombre, q) || contiene(t.telefono, q) || contiene(t.rut, q)).slice(0, 10));
     },
     async paciente(id) { const p = bd.pacientes.find(x => x.id === id); if (!p) throw new Error('Paciente no encontrado'); return copia(conTutor(p)); },
@@ -391,10 +395,29 @@ export function demo() {
       if (conTutor) bd.tutores = bd.tutores.filter(x => x.id !== p.tutor_id);
       grabar();
     },
+    async importar(tutores, pacientes) {
+      const en = new Date().toISOString();
+      for (const [t, filas] of [['tutores', tutores], ['pacientes', pacientes]]) for (const f of copia(filas)) { bd[t].push({ ...f, creado: en }); auditar(t, 'crear', f); }
+      bd.importacion = { en, tutores: tutores.map(t => t.id), pacientes: pacientes.map(p => p.id) }; grabar();
+    },
+    async ultimaImportacion() { return copia(bd.importacion || null); },
+    async deshacerImportacion() {
+      const u = bd.importacion, suyos = new Set(u.tutores), enUso = new Set();
+      for (const t of Object.keys(bd)) if (Array.isArray(bd[t]) && !['pacientes', 'tutores', 'auditoria'].includes(t)) for (const f of bd[t]) { enUso.add(f.paciente_id); enUso.add(f.tutor_id); }
+      const mios = bd.pacientes.filter(p => u.pacientes.includes(p.id)), fuera = new Set(mios.filter(p => !enUso.has(p.id) && !(suyos.has(p.tutor_id) && enUso.has(p.tutor_id))));
+      fuera.forEach(p => auditar('pacientes', 'borrar', p));
+      bd.pacientes = bd.pacientes.filter(p => !fuera.has(p));
+      const quedan = new Set(bd.pacientes.map(p => p.tutor_id));
+      bd.tutores = bd.tutores.filter(t => !suyos.has(t.id) || quedan.has(t.id) || enUso.has(t.id));
+      delete bd.importacion; grabar();
+      return { quitados: fuera.size, conservados: mios.length - fuera.size };
+    },
     async borrar(tabla, id) { const x = (bd[tabla] || []).find(y => y.id === id); if (x) auditar(tabla, 'borrar', x); bd[tabla] = (bd[tabla] || []).filter(y => y.id !== id); grabar(); },
     async auditoria(desde) { return copia((bd.auditoria || []).filter(a => a.en >= desde)); },
     async filas(tabla) { return copia(bd[tabla] || []); },
     guardarFila: async (tabla, fila) => { bd[tabla] ||= []; return guardar(tabla, fila); },
+    // Boletas de ejemplo: no llegan al SII (cobro.js).
+    emitirBoleta: async pedido => { bd.emision ||= { folios: {}, emitidas: {} }; const docs = emisorSimulado(bd.emision, new Date().toLocaleDateString('en-CA'))(pedido); grabar(); return copia(docs); },
     // Portal del tutor en modo prueba: mismo formato que la función mi_historial de la base.
     async miHistorial(correo) {
       const cl = bd.clinicas[0];
@@ -422,6 +445,40 @@ export function demo() {
       bd.solicitudes ||= [];
       if (bd.solicitudes.filter(s => s.tutor_id === p.tutor_id && s.estado === 'pendiente').length >= 3) throw new Error('Ya tienes 3 solicitudes pendientes. La clínica te contactará pronto.');
       guardar('solicitudes', { paciente_id: p.id, tutor_id: p.tutor_id, servicio: servicio || 'Consulta', dia, franja: ['Mañana', 'Tarde'].includes(franja) ? franja : 'Cualquiera', motivo: motivo || null, estado: 'pendiente' });
+    },
+    async horasLibres(correo, id) {
+      const t = bd.tutores.filter(x => (x.correo || '').toLowerCase() === correo.toLowerCase()).map(x => x.id), clinica = bd.clinicas[0];
+      if (!bd.pacientes.some(p => p.id === id && t.includes(p.tutor_id) && !p.fallecido)) throw new Error('Mascota no encontrada');
+      return clinica.reservas?.activa ? { activa: true, minutos: clinica.minutos_cita, horas: calcularHoras({ clinica, perfiles: bd.perfiles, citas: bd.citas, bloqueos: bd.bloqueos, turnos: bd.turnos }) } : { activa: false };
+    },
+    async reservarHora(correo, x) {
+      if (!SERVICIOS_DIRECTOS.includes(x.servicio)) throw new Error('Ese servicio se coordina con la clínica');
+      const libres = await this.horasLibres(correo, x.paciente_id);
+      if (!libres.activa) throw new Error('La clínica no está recibiendo reservas en línea');
+      const p = bd.pacientes.find(y => y.id === x.paciente_id), t = bd.tutores.find(y => y.id === p.tutor_id);
+      if (bd.citas.filter(c => c.tutor_id === t.id && c.origen === 'web' && new Date(c.inicio) > new Date() && ['agendada', 'confirmada'].includes(c.estado)).length >= 3) throw new Error('Ya tienes 3 horas reservadas. Para otra, escribe a la clínica.');
+      if (!libres.horas.some(h => h[0] === x.veterinario && h[1] === x.inicio)) throw new Error('Esa hora ya no está disponible. Elige otra.');
+      guardar('citas', { inicio: x.inicio, duracion_min: libres.minutos, veterinario: x.veterinario, paciente_id: p.id, tutor_id: t.id, tutor_nombre: t.nombre, telefono: t.telefono, correo: t.correo, mascota: p.nombre,
+        especie: p.especie, motivo: x.servicio + (x.motivo ? ': ' + x.motivo : ''), estado: 'agendada', origen: 'web' });
+    },
+    async misHoras(correo) {
+      const t = bd.tutores.filter(x => (x.correo || '').toLowerCase() === correo.toLowerCase()).map(x => x.id), clinica = bd.clinicas[0];
+      const suyas = new Set(bd.pacientes.filter(p => t.includes(p.tutor_id) && !p.fallecido).map(p => p.id));
+      return !clinica.reservas?.activa ? [] : copia(bd.citas.filter(c => suyas.has(c.paciente_id) && c.origen === 'web' && ['agendada', 'confirmada'].includes(c.estado) && new Date(c.inicio) > new Date())
+        .map(c => ({ id: c.id, paciente: c.paciente_id, inicio: c.inicio, veterinario: c.veterinario, ...permisos(c, clinica) })));
+    },
+    async anularHora(correo, id) {
+      const x = (await this.misHoras(correo)).find(y => y.id === id);
+      if (!x) throw new Error('Esta hora ya no está vigente');
+      if (!x.anular) throw new Error('Ya pasó el plazo para hacerlo en línea. Llama a la clínica.');
+      guardar('citas', { id, estado: 'cancelada', aviso_tutor: { tipo: 'anulada', en: new Date().toISOString(), antes: x.inicio, antes_vet: x.veterinario } });
+    },
+    async cambiarHora(correo, id, n) {
+      const x = (await this.misHoras(correo)).find(y => y.id === id);
+      if (!x) throw new Error('Esta hora ya no está vigente');
+      if (!x.cambiar) throw new Error('Para cambiar esta hora, escribe a la clínica');
+      if (!(await this.horasLibres(correo, x.paciente)).horas.some(h => h[0] === n.veterinario && h[1] === n.inicio)) throw new Error('Esa hora ya no está disponible. Elige otra.');
+      guardar('citas', { id, inicio: n.inicio, veterinario: n.veterinario, estado: 'agendada', recordatorio_enviado: null, aviso_tutor: { tipo: 'cambiada', en: new Date().toISOString(), antes: x.inicio, antes_vet: x.veterinario } });
     },
     async responderPresupuesto(correo, id, acepta, nombre) {
       if (!String(nombre || '').trim()) throw new Error('Escribe tu nombre');

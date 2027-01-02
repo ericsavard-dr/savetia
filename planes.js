@@ -103,7 +103,7 @@ export function tarjetasPlanes(actual, necesario, clinica, meses = 12, pagar = f
     </div>`;
   };
   // Siempre en este orden: activarPeriodos reemplaza el selector y las tarjetas al cambiar de período.
-  return `<div class="lanzamiento"><b>PRECIO LANZAMIENTO</b>${mesesDescuento && pagar ? `<span>Gracias por tu opinión: tienes <b>10% de descuento en ${mesesDescuento === 3 ? 'los primeros 3 meses' : mesesDescuento === 2 ? 'los próximos 2 meses' : 'el próximo mes'}</b>. Se aplica solo al pagar.</span>` : ''}</div>
+  return `<div class="lanzamiento"><b>PRECIO LANZAMIENTO</b>${mesesDescuento && pagar ? `<span>Gracias por tu opinión: tienes <b>10% de descuento en ${mesesDescuento === 3 ? 'los primeros 3 meses' : mesesDescuento === 2 ? 'los próximos 2 meses' : 'el próximo mes'}</b>. Se aplica solo al pagar.</span>` : !actual || actual === 'Prueba' ? '<span>Prueba SaVetia, deja tu opinión y paga <b>10% menos los primeros 3 meses</b>, en cualquier plan. <a href="#/opinion" data-cerrar>Dar mi opinión</a></span>' : ''}</div>
     <div class="periodos" role="group" aria-label="Período de pago">${PERIODOS.map(x => `<button type="button" class="${x.meses === meses ? 'activo' : ''}" data-meses="${x.meses}">${x.nombre}${x.meses > 1 ? `<small>hasta -${Math.max(...ORDEN.slice(1).map(p => ahorro(p, x.meses)))}%</small>` : ''}${x.meses === 12 ? '<small class="economico">Más económico</small>' : ''}</button>`).join('')}</div>
     <div class="planes" data-con-pago="${pagar ? 1 : ''}">${ORDEN.slice(1).map(tarjeta).join('')}</div>`;
 }
@@ -131,7 +131,7 @@ export function pantallaBloqueada(modulo, actual, clinica, nombre = NOMBRE_MODUL
   return `<div class="cabecera"><h1>${nombre || 'Módulo'}</h1></div>
     <div class="tarjeta plan-aviso"><p><b>🔒 ${nombre || 'Esto'} ${/s$| y /.test(nombre || '') ? 'vienen' : 'viene'} en el plan ${necesario}.</b></p>
     <p class="sutil">${vencido(clinica) ? `Tu plan ${escapar(clinica.plan)} venció; mientras tanto la clínica funciona como prueba gratis. ` : actual === 'Prueba' ? 'Estás usando la prueba gratis de SaVetia. ' : `Tu plan actual es ${actual}. `}Tus datos quedan guardados: al cambiar de plan se activa al tiro, sin reinstalar nada.</p></div>
-    ${tarjetasPlanes(actual, necesario, clinica, 12, pagar)}`;
+    ${tarjetasPlanes(actual, necesario, clinica, 1, pagar)}`;
 }
 
 // Diálogo cuando se llega a un límite (pacientes o usuarios).

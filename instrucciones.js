@@ -44,11 +44,15 @@ const COMUNES = [
 const AGENDA = T('Agenda y citas',
   'Elige día, semana o mes. Filtra por veterinario con los botones de arriba.',
   '<b>+ Nueva cita</b> o toca una hora libre. Busca el paciente o créalo en el momento.',
+  'El recordatorio por correo sale 24 horas antes y trae un botón para confirmar. Si el tutor lo toca, la cita pasa sola a <b>Confirmada</b>.',
   'Toca una cita para confirmarla, moverla, anularla, mandar el recordatorio por WhatsApp o abrir la ficha.',
-  'Las reservas de la página web llegan marcadas como <b>Web</b>. El aviso naranjo muestra las horas pedidas desde el portal.');
+  'Las reservas de la página web llegan marcadas como <b>Web</b>. El aviso naranjo muestra las horas pedidas desde el portal.',
+  '<b>Reservas en línea</b> (Clínica, solo el administrador): los tutores eligen una hora libre y queda en la agenda al instante. También pueden anularla o cambiarla hasta el plazo que definas, y la agenda te avisa. Si aparece <b>Tope de hora</b>, hay dos citas juntas: mueve una y avisa al tutor.');
 const PACIENTES = T('Pacientes y tutores',
   '<b>Pacientes</b> → busca por mascota, tutor, teléfono o RUT.',
   '<b>+ Nuevo paciente</b>: datos del tutor y de la mascota. Si el tutor ya existe, búscalo para no duplicarlo.',
+  '<b>Importar desde Excel</b> (solo el administrador): trae tutores y mascotas desde una planilla. Revisas todo antes de guardar y puedes deshacerlo.',
+  '<b>Descargar mis datos en Excel</b> (Clínica → Datos y privacidad, solo el administrador): un archivo con fichas, consultas, vacunas, citas, cobros e inventario. Guárdalo en un lugar seguro.',
   'El correo del tutor es clave: con él recibe recordatorios y entra a su portal.');
 const CONSULTA = T('Registrar una consulta',
   'En la ficha, pestaña <b>Consultas</b> → <b>+ Nueva consulta</b>.',
@@ -69,7 +73,9 @@ const HOSPITAL = T('Hospital y cirugías (plan Profesional)',
   'Cirugías con preoperatorio, monitoreo y consentimiento firmado por el tutor en pantalla.');
 const COBRAR = T('Cobrar (plan Básico o superior)',
   'En la ficha toca <b>Cuenta</b>: ves lo cargado en la atención. Agrega lo que falte.',
-  'Elige el medio de pago y toca <b>Registrar pago</b>.',
+  'Elige cómo paga y toca <b>Registrar pago</b>. En efectivo, escribe lo <b>Recibido</b> y la app calcula el vuelto.',
+  'Si paga con dos medios, cambia el monto y registra cada parte. Con tarjeta, cobra primero en tu máquina.',
+  'El efectivo se redondea a la decena, como pide la ley. La boleta conserva el monto exacto.',
   '<b>Caja</b> muestra las cuentas abiertas: al cerrar el día deben quedar en cero.');
 const BOLETAS = T('Pagos y boletas (plan Básico o superior)',
   'El administrador elige en <b>Boletas → Cómo cobro</b> qué documentos emite la clínica y agrega su cuenta bancaria o link de pago.',
@@ -117,7 +123,9 @@ const TUTOR = [
     'Vacunas y antiparasitarios, con el carnet en PDF.',
     'Recetas y resultados de exámenes que la clínica comparta.'),
   T('Pedir hora y responder presupuestos',
-    '<b>Pedir hora</b>: elige servicio, día y si prefieres mañana o tarde. La clínica te confirma la hora exacta.',
+    '<b>Pedir hora</b>: si tu clínica recibe reservas en línea, elige profesional, día y hora, y queda reservada al instante. Si no, propones día y horario, y la clínica te confirma.',
+    '<b>Cambiar</b> o <b>Anular</b>, en tus próximas citas, sirven para las horas que reservaste en línea, hasta el plazo que define la clínica. Para las demás, escríbele.',
+    'Si es una urgencia, llama a la clínica.',
     'Presupuestos: revísalos y toca <b>Aceptar</b> o <b>Rechazar</b>.'),
   T('Bianca, tu asistente',
     'Toca <b>Pregúntale a Bianca</b>: te orienta en la app y si tu mascota tiene un síntoma. Puedes hablarle con el 🎤.',

@@ -138,7 +138,7 @@ export function crearSuscripcion(h) {
         <p class="sutil">${p === 'Prueba' ? 'Incluye ' + RESUMEN.Prueba.join(', ').toLowerCase() + '. ' : ''}Tus datos se mantienen al cambiar de plan.</p></div>
       ${renueva ? tarjetaRenovacion(renueva) : ''}
       <div id="por-transferir"></div>
-      ${visible() ? tarjetasPlanes(completa ? null : p, necesario, c, 12, !!medios.length) : ''}
+      ${visible() ? tarjetasPlanes(completa ? null : p, necesario, c, 1, !!medios.length) : ''}
       <div id="mis-pagos"></div>
       ${demo ? `<h2>Modo prueba</h2><label style="max-width:320px">Ver la app como si la clínica tuviera el plan<select id="plan-demo">${ORDEN.map(x => `<option${x === p ? ' selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}`;
     activarPeriodos(el, completa ? null : p, necesario, c);

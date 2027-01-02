@@ -17,6 +17,9 @@ import { crearSuscripcion } from './suscripcion.js';
 import { montarBianca } from './bianca.js';
 import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
+import { abrirImportador } from './importar.js';
+import { abrirExportador } from './exportar.js';
+import { dialogoReservar, dialogoAnular, tarjetaReservas, leerReservas, topa } from './reservas.js';
 import { planDe, incluye, limite, pantallaBloqueada, activarPeriodos, textoLimite, vencido, MODULO, PRUEBA_COMPLETA, enPruebaCompleta, botonWhatsApp } from './planes.js';
 import { especieDiagrama, editorOdontograma, editorMapa, odontogramaSVG, mapaSVG, resumenOdontograma, textoHallazgo } from './diagramas.js';
 
@@ -262,6 +265,11 @@ async function entrar(usuario) {
         async (mensajes, paciente_id) => { const { data, error } = await sb.functions.invoke('bianca', { body: { mensajes, paciente_id } }); if (error || !data?.texto) throw error || new Error('sin respuesta'); return data.texto; },
         async p => { const { error } = await sb.rpc('actualizar_mis_datos', { p }); if (error) throw error; },
         { pedirHora: async x => { const { error } = await sb.rpc('pedir_hora', { p_paciente: x.paciente_id, p_dia: x.dia, p_franja: x.franja, p_servicio: x.servicio, p_motivo: x.motivo }); if (error) throw error; },
+          horasLibres: async id => { const { data, error } = await sb.rpc('horas_libres', { p_paciente: id }); if (error) { if (error.code === 'PGRST202') return { activa: false }; throw error; } return data; },   // sin reservas.sql en la base sigue el formulario de siempre
+          reservarHora: async x => { const { error } = await sb.rpc('reservar_hora', { p_paciente: x.paciente_id, p_veterinario: x.veterinario, p_inicio: x.inicio, p_servicio: x.servicio, p_motivo: x.motivo }); if (error) throw error; },
+          misHoras: async () => { const { data, error } = await sb.rpc('mis_horas'); if (error) throw error; return data; },
+          anularHora: async id => { const { error } = await sb.rpc('anular_hora', { p_cita: id }); if (error) throw error; },
+          cambiarHora: async (id, x) => { const { error } = await sb.rpc('cambiar_hora', { p_cita: id, p_veterinario: x.veterinario, p_inicio: x.inicio }); if (error) throw error; },
           responderPresupuesto: async (id, acepta, nombre) => { const { error } = await sb.rpc('responder_presupuesto', { p_id: id, p_acepta: acepta, p_nombre: nombre }); if (error) throw error; },
           cambiarClave, soyVeterinaria: () => pantallaCrearClinica(usuario, portalTutor) }); };
       const tipo = usuario.user_metadata?.tipo;
@@ -626,6 +634,7 @@ const plan = () => planDe(clinica, db.demo);
 // Prueba completa: todas las funciones con topes de pacientes y veterinarios. La fecha se recuerda para trabajar sin conexión.
 let pruebaHasta = null, pruebaTope = null;
 const pruebaCompleta = () => db.demo ? localStorage.getItem('savetia-plan-demo') === PRUEBA_COMPLETA.nombre : enPruebaCompleta(clinica, pruebaHasta);
+const enPrueba = () => plan() === 'Prueba' || pruebaCompleta();   // todavía no tiene un plan pagado
 async function cargarPrueba() {
   if (db.demo) return;
   const clave = 'savetia-prueba:' + clinica?.id;
@@ -690,7 +699,8 @@ function marco(activa) {
   const listaMenu = visibles.map(([g, xs]) => [g, xs.filter(([r]) => enPlan(r))]).filter(([, xs]) => xs.length)
     .map(([g, xs]) => `<div class="menu-grupo"><h2>${g}</h2>${xs.map(enlace).join('')}</div>`).join('')
     + (conCandado.length ? `<details class="menu-grupo"${conCandado.some(([r]) => r === activa) ? ' open' : ''}><summary>${MOSTRAR_PLANES ? 'Más funciones con un plan' : 'Se abren al activar tu prueba'} (${conCandado.length})</summary>${conCandado.map(enlace).join('')}</details>` : '')
-    + (!MOSTRAR_PLANES ? `<a href="#/opinion" class="plan-menu${activa === 'opinion' ? ' activo' : ''}"><b>Dar mi opinión</b><span>${opiniones.enviada() ? '¡Gracias! Puedes corregirla' : 'Prueba sin compromiso'}</span></a>` : plan() === 'Prueba' ? `<a href="#/planes" class="plan-menu${activa === 'planes' ? ' activo' : ''}"><b>${vencido(clinica) ? 'Tu plan venció' : 'Prueba gratis'}</b><span>Ver planes y desbloquear todo</span></a>` : '');
+    + (!MOSTRAR_PLANES || enPrueba() ? `<a href="#/opinion" class="plan-menu${activa === 'opinion' ? ' activo' : ''}"><b>Dar mi opinión</b><span>${opiniones.enviada() ? '¡Gracias! Puedes corregirla' : MOSTRAR_PLANES ? '10% menos tus primeros 3 meses' : 'Prueba sin compromiso'}</span></a>` : '')
+    + (MOSTRAR_PLANES && enPrueba() ? `<a href="#/planes" class="plan-menu${activa === 'planes' ? ' activo' : ''}"><b>${vencido(clinica) ? 'Tu plan venció' : 'Prueba gratis'}</b><span>${pruebaCompleta() ? 'Ver planes y precios' : 'Ver planes y desbloquear todo'}</span></a>` : '');
   // Barra del teléfono: tres secciones fijas, la última que se eligió en "Más" y el botón "Más".
   const fijas = ['agenda', 'pacientes', enPlan('caja') ? 'caja' : 'recordatorios'];
   const mem = leerMenu(), existe = r => secciones.some(([x]) => x === r);
@@ -871,7 +881,7 @@ async function vistaAgenda(el, r) {
           <span class="crece"><b>${esc(c.mascota || 'Sin mascota')}${c.especie ? ` <span class="sutil">· ${esc(c.especie)}</span>` : ''}</b>
             <span class="sutil">${esc(c.tutor_nombre || '')}${c.motivo ? ' · ' + esc(c.motivo) : ''}</span></span>
           <span class="fila" style="flex-direction:column;align-items:flex-end">
-            <span class="chip ${c.estado}">${ESTADOS[c.estado]}</span>${c.origen === 'web' ? '<span class="chip web">Web</span>' : ''}</span>
+            <span class="chip ${c.estado}">${ESTADOS[c.estado]}</span>${c.origen === 'web' ? '<span class="chip web">Web</span>' : ''}${topa(c, citas) ? '<span class="chip cancelada">Tope de hora</span>' : ''}</span>
         </button>` : `<div class="libres"><span class="sutil">Horas libres · toca para agendar</span>${libres.map(x => `<button class="libre" data-libre="${esc(v)}|${fechaISO(dia)}|${x}">${x}</button>`).join('')}</div>`).join('')
         : `<p class="vacio">${diaCerrado(bloqueos, v, dia) ? 'Agenda cerrada este día' : 'No atiende este día'}</p>`}</div></section>`;
     }).join('') || `<p class="vacio">Aún no hay profesionales con agenda. ${yo.rol === 'admin' ? 'Ve a <a href="#/equipo">Equipo</a> y asigna a cada uno su nombre en la agenda y su horario.' : ''}</p>`}</div>`;
@@ -912,14 +922,21 @@ async function vistaAgenda(el, r) {
     <p class="sutil" style="margin:4px 0 12px">${esc(titulo)}${modo !== 'dia' ? ` · ${total} cita${total === 1 ? '' : 's'}${quien ? ' de ' + esc(quien) : ''}` : ''}</p>
     ${cuerpo}
     ${esAdmin ? '<div class="fila agenda-pie"><button class="btn chico sec" id="cerrar-agenda">Cerrar agenda (feriado, vacaciones…)</button></div>' : ''}`;
-  if (!MOSTRAR_PLANES) opiniones.aviso(el);
+  if (!MOSTRAR_PLANES || enPrueba()) opiniones.aviso(el);
   suscripcion.avisoVencimiento(el);
   mostrarPasos(el, yo, async () => { const [productos, pacientes] = await Promise.all([db.filas('productos'), db.filas('pacientes')]);
     return { yo, clinica, equipo, productos, pacientes: pacientes.length, conPrecios: incluye(plan(), 'inventario') }; }, {
     clinica: () => { location.hash = '#/clinica'; }, precios: () => { location.hash = '#/inventario?t=servicios'; }, paciente: () => { location.hash = '#/pacientes'; },
     horario: () => { if (yo.rol === 'admin') location.hash = '#/equipo'; else dialogoPerfil(yo); }, firma: () => dialogoPerfil(yo) }).catch(() => {});
   el.querySelector('#fecha').onchange = e => e.target.value && (location.hash = irA(deISO(e.target.value)));
-  if (incluye(plan(), 'clientes')) clientes.pendientes().then(n => { if (n) el.querySelector('#aviso-sol').innerHTML = `<a class="aviso-sol" href="#/clientes?t=solicitudes"><b>${n} hora${n > 1 ? 's' : ''} pedida${n > 1 ? 's' : ''} desde el portal</b> · toca para agendar</a>`; }).catch(() => {});
+  if (incluye(plan(), 'clientes')) clientes.pendientes().then(n => { if (n) el.querySelector('#aviso-sol').insertAdjacentHTML('afterbegin', `<a class="aviso-sol" href="#/clientes?t=solicitudes"><b>${n} hora${n > 1 ? 's' : ''} pedida${n > 1 ? 's' : ''} desde el portal</b> · toca para agendar</a>`); }).catch(() => {});
+  if (clinica?.reservas?.activa) db.filas('citas').then(l => {
+    const desdeAyer = new Date(Date.now() - 864e5), nuevas = l.filter(c => c.origen === 'web' && !c.aviso_tutor && c.estado === 'agendada' && new Date(c.creado) > desdeAyer && new Date(c.inicio) > new Date()).sort((a, b) => a.inicio.localeCompare(b.inicio));
+    if (nuevas.length) el.querySelector('#aviso-sol')?.insertAdjacentHTML('beforeend', `<div class="aviso-sol"><b>${nuevas.length} ${nuevas.length > 1 ? 'horas reservadas' : 'hora reservada'} en línea en las últimas 24 horas</b><br>${nuevas.slice(0, 5).map(c => `<a href="${irA(new Date(c.inicio), 'dia')}">${esc(c.mascota || 'Sin mascota')}, ${esc(fechaHora(c.inicio))}</a>`).join(' · ')}</div>`);
+    const movidas = l.filter(c => c.aviso_tutor && new Date(c.aviso_tutor.en) > desdeAyer && (c.aviso_tutor.tipo === 'anulada') === (c.estado === 'cancelada')).sort((a, b) => b.aviso_tutor.en.localeCompare(a.aviso_tutor.en));
+    if (movidas.length) el.querySelector('#aviso-sol')?.insertAdjacentHTML('beforeend', `<div class="aviso-sol"><b>Anuladas o cambiadas por tutores en las últimas 24 horas</b>${movidas.slice(0, 5).map(c => { const a = c.aviso_tutor;
+      return `<br><a href="${irA(new Date(c.inicio), 'dia')}">${esc(c.mascota || 'Sin mascota')}</a>: ${a.tipo === 'anulada' ? `anuló ${esc(fechaHora(a.antes))}` : `cambió de ${esc(fechaHora(a.antes))} a ${esc(fechaHora(c.inicio))}`}`; }).join('')}</div>`);
+  }).catch(() => {});
   el.querySelector('#nueva').onclick = () => dialogoCita({ inicio: `${fechaISO(dia)}T09:00`, veterinario: quien || yo.agenda_nombre || vets[0] });
   el.querySelectorAll('[data-cita]').forEach(b => b.onclick = e => { e.preventDefault(); dialogoCita(citas.find(c => c.id === b.dataset.cita)); });
   el.querySelector('#cerrar-agenda')?.addEventListener('click', () => dialogoCierre({ desde: fechaISO(dia), hasta: fechaISO(dia), veterinario: quien || null }, bloqueos));
@@ -1064,6 +1081,8 @@ function dialogoCita(c = {}, alGuardar = mostrar) {
       // Si cambia la hora, el recordatorio se vuelve a enviar 24 h antes de la nueva hora.
       if (c.id && c.inicio && new Date(c.inicio).getTime() !== inicio.getTime()) fila.recordatorio_enviado = null;
       if (fila.estado !== 'cancelada') {
+        // Con reservas en línea, un tutor pudo tomar la hora hace segundos: se baja lo último antes de revisar topes.
+        if (clinica?.reservas?.activa && !db.demo && navigator.onLine) await Promise.race([db.sincronizar(), new Promise(ok => setTimeout(ok, 4000))]);
         const delDia = await db.citas(deISO(v.dia), sumarDias(deISO(v.dia), 1));
         const fin = inicio.getTime() + fila.duracion_min * 60000;
         const choque = delDia.find(x => x.id !== c.id && x.veterinario === fila.veterinario && x.estado !== 'cancelada' &&
@@ -1081,7 +1100,7 @@ function dialogoCita(c = {}, alGuardar = mostrar) {
 // ================= Pacientes =================
 async function vistaPacientes(el, r) {
   const q = r.params.get('q') || '';
-  el.innerHTML = `<div class="cabecera"><h1>Pacientes</h1><button class="btn" id="nuevo">+ Nuevo paciente</button></div>
+  el.innerHTML = `<div class="cabecera"><h1>Pacientes</h1>${yo.rol === 'admin' ? '<button class="btn sec" id="importar">Importar desde Excel</button>' : ''}<button class="btn" id="nuevo">+ Nuevo paciente</button></div>
     <input id="buscar" type="search" placeholder="Buscar por mascota, tutor, teléfono o RUT" value="${esc(q)}" autofocus>
     <div class="lista" id="lista" style="margin-top:12px"></div>`;
   const lista = el.querySelector('#lista');
@@ -1091,13 +1110,15 @@ async function vistaPacientes(el, r) {
       <span class="crece"><b>${esc(p.nombre)} <span class="sutil">· ${esc(p.especie)}${p.raza ? ' · ' + esc(p.raza) : ''}${p.fallecido ? ' · fallecido' : ''}</span></b>
       <span class="sutil">${esc(p.tutor?.nombre || 'Sin tutor')}${p.tutor?.telefono ? ' · ' + esc(p.tutor.telefono) : ''}</span></span>
       <span class="sutil">${esc(edad(p.nacimiento))}</span></a>`).join('')
-      : `<p class="vacio">${texto ? 'Sin resultados.' : 'Aún no hay pacientes. Crea el primero.'}</p>`;
+      : `<p class="vacio">${texto ? 'Sin resultados.' : yo.rol === 'admin' ? 'Aún no hay pacientes. Crea el primero o impórtalos desde Excel.' : 'Aún no hay pacientes. Crea el primero.'}</p>`;
   };
   let t;
   el.querySelector('#buscar').oninput = e => { clearTimeout(t); t = setTimeout(() => {
     history.replaceState(null, '', '#/pacientes' + (e.target.value ? '?q=' + encodeURIComponent(e.target.value) : '')); pintar(e.target.value);
   }, 250); };
   el.querySelector('#nuevo').onclick = () => dialogoPaciente({}, null);
+  el.querySelector('#importar')?.addEventListener('click', () => { const tope = topePacientes();
+    abrirImportador({ db, esc, dialogo, avisar, tope, textoTope: textoLimite('pacientes', plan(), pruebaCompleta(), tope), alTerminar: () => mostrar() }); });
   await pintar(q);
 }
 
@@ -1627,10 +1648,18 @@ async function vistaClinica(el) {
       <label>Duración de cada cita (min)<input name="minutos_cita" type="number" min="5" max="240" step="5" value="${clinica.minutos_cita}"${admin ? '' : ' disabled'}></label>
       ${admin ? '<div class="acciones"><button class="btn">Guardar</button></div>' : '<p class="ancho sutil">Solo el administrador puede cambiar estos datos.</p>'}
     </form>`;
+  // Aparece cuando la base ya tiene supabase/reservas.sql.
+  if (admin && (db.demo || clinica.reservas)) {
+    const vets = veterinarios();
+    el.insertAdjacentHTML('beforeend', tarjetaReservas(clinica, vets, v => Object.values(equipo.find(p => p.agenda_nombre === v)?.horario || {}).some(x => x?.length)));
+    const fr = el.querySelector('#f-reservas');
+    fr.onsubmit = async e => { e.preventDefault(); clinica = await intentar(() => db.guardarClinica({ id: clinica.id, reservas: leerReservas(fr, vets) }), 'Reservas guardadas'); mostrar(); };
+  }
   el.insertAdjacentHTML('beforeend', `<div class="tarjeta"><h2 style="margin-top:0">Datos y privacidad</h2>
     <p class="sutil">Registra datos de tutores solo con su autorización. Este equipo guarda una copia para trabajar sin internet: usa clave y cierra la sesión si es compartido.</p>
-    <div class="fila"><a class="btn chico sec" href="mailto:savetia.app@gmail.com?subject=${encodeURIComponent('Solicitud sobre mis datos: ' + clinica.nombre)}&body=${encodeURIComponent('Hola. Necesito (deja solo una):\n- una copia de los datos\n- corregir datos\n- eliminar los datos\n\nClínica: ' + clinica.nombre + '\nMi correo de la cuenta: ' + (yo.correo || ''))}">Pedir copia o eliminación</a>${ENLACE_AVISOS}</div></div>`);
+    <div class="fila">${admin ? '<button type="button" class="btn chico" id="exportar">Descargar mis datos en Excel</button>' : ''}<a class="btn chico sec" href="mailto:savetia.app@gmail.com?subject=${encodeURIComponent('Solicitud sobre mis datos: ' + clinica.nombre)}&body=${encodeURIComponent('Hola. Necesito (deja solo una):\n- una copia de los datos\n- corregir datos\n- eliminar los datos\n\nClínica: ' + clinica.nombre + '\nMi correo de la cuenta: ' + (yo.correo || ''))}">Pedir copia o eliminación</a>${ENLACE_AVISOS}</div></div>`);
   el.querySelectorAll('[data-pulsar]').forEach(b => b.onclick = () => document.getElementById(b.dataset.pulsar)?.click());
+  el.querySelector('#exportar')?.addEventListener('click', () => abrirExportador({ db, clinica, dialogo, avisar }));
   el.querySelector('#subir-logo')?.addEventListener('change', async e => {
     const a = e.target.files[0]; if (!a) return;
     logo = await imagenAchicada(a, 500, 300); el.querySelector('#logo-caja').innerHTML = logoClinica(logo, 'grande');
@@ -1801,13 +1830,15 @@ function dialogoPedirHora(p, enviar) {
 function portalDemo() {
   const d = demo();
   abrirPortalTutor(async () => d.miHistorial('camila@example.com'), () => location.reload(), null, async p => d.actualizarMisDatos('camila@example.com', p),
-    { pedirHora: async x => d.pedirHora('camila@example.com', x), responderPresupuesto: async (id, acepta, nombre) => d.responderPresupuesto('camila@example.com', id, acepta, nombre) });
+    { pedirHora: async x => d.pedirHora('camila@example.com', x), horasLibres: async id => d.horasLibres('camila@example.com', id), reservarHora: async x => d.reservarHora('camila@example.com', x), misHoras: async () => d.misHoras('camila@example.com'), anularHora: async id => d.anularHora('camila@example.com', id), cambiarHora: async (id, x) => d.cambiarHora('camila@example.com', id, x), responderPresupuesto: async (id, acepta, nombre) => d.responderPresupuesto('camila@example.com', id, acepta, nombre) });
 }
 
 async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos = null, acc = {}) {
   $app.innerHTML = '<p class="cargando">Cargando el historial de tus mascotas…</p>';
-  let datos;
-  try { datos = await cargar(); } catch (e) { $app.innerHTML = `<p class="vacio">No se pudo cargar: ${esc(e.message)}</p>`; return; }
+  let datos, enLinea = [];
+  // Las horas que puede anular o cambiar. Si la consulta falla, el portal abre igual, sin esos botones.
+  const traer = async () => { [datos, enLinea] = await Promise.all([cargar(), acc.misHoras ? acc.misHoras().catch(() => []) : []]); };
+  try { await traer(); } catch (e) { $app.innerHTML = `<p class="vacio">No se pudo cargar: ${esc(e.message)}</p>`; return; }
   let actual = 0;
   const pintar = () => {
     const m = datos[actual];
@@ -1834,9 +1865,9 @@ async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos 
           ${c.telefono ? `<a class="btn chico sec" href="tel:${esc(c.telefono.replace(/[^\d+]/g, ''))}">Llamar</a>` : ''}
           ${acc.pedirHora && !p.fallecido ? '<button class="btn chico" id="p-hora">Pedir hora</button>' : c.sitio_web ? `<a class="btn chico sec" href="${esc(c.sitio_web)}" target="_blank" rel="noopener">Reservar hora</a>` : ''}
           ${m.vacunas.length ? '<button class="btn chico sec" id="p-carnet">Carnet de vacunas</button>' : ''}</div></div>
-      ${m.citas.length ? `<h2>Próximas citas</h2><div class="lista">${m.citas.map(ci => `<div class="item"><span class="hora">${horaDe(new Date(ci.inicio))}</span>
+      ${m.citas.length ? `<h2>Próximas citas</h2><div class="lista">${m.citas.map(ci => { const x = enLinea.find(y => y.paciente === p.id && y.veterinario === ci.veterinario && new Date(y.inicio).getTime() === new Date(ci.inicio).getTime()); return `<div class="item cita-portal"><span class="hora">${horaDe(new Date(ci.inicio))}</span>
         <span class="crece"><b>${esc(mayus(fechaLarga(new Date(ci.inicio))))}</b><span>${esc(ci.veterinario)}${ci.motivo ? ' · ' + esc(ci.motivo) : ''}</span></span>
-        <span class="chip ${ci.estado}">${ESTADOS[ci.estado]}</span></div>`).join('')}</div>` : ''}
+        <span class="chip ${ci.estado}">${ESTADOS[ci.estado]}</span>${x ? `<span class="fila">${x.cambiar ? `<button class="btn chico sec" data-cambiar="${esc(x.id)}">Cambiar</button>` : ''}${x.anular ? `<button class="btn chico sec" data-anular="${esc(x.id)}">Anular</button>` : `<span class="sutil">Para anular o cambiar, llama a la clínica (faltan menos de ${esc(x.plazo)} horas).</span>`}</span>` : ''}</div>`; }).join('')}</div>` : ''}
       ${proximas.length ? `<h2>Próximas vacunas y antiparasitarios</h2><div class="lista">${proximas.map(v => `<div class="item"><span class="crece"><b>${esc(v.producto)}</b><span>${esc(v.tipo)}</span></span>
         <span class="chip">${esc(fechaCorta(v.proxima))}</span></div>`).join('')}</div>` : ''}
       ${c.puntos_pct > 0 ? `<div class="tarjeta puntos"><b>${Number(m.puntos || 0).toLocaleString('es-CL')} puntos</b><span class="sutil">Equivalen a $${Number(m.puntos || 0).toLocaleString('es-CL')} de descuento. Cada compra suma el ${c.puntos_pct}%. Pídelo en tu próxima visita.</span></div>` : ''}
@@ -1878,8 +1909,29 @@ async function abrirPortalTutor(cargar, salir, preguntarIA = null, guardarDatos 
     marcar('.portal .tarjeta .fila', 'b-contacto'); marcar('.mascotas', 'b-mascotas'); marcar('.hito.doc', 'b-documentos'); marcar('.linea details.diagramas', 'b-mapa');
     $app.querySelectorAll('.portal > h2').forEach(h => { const t = h.textContent; h.id = /citas/i.test(t) ? 'b-citas' : /vacunas/i.test(t) ? 'b-vacunas' : /Historial/.test(t) ? 'b-historial' : ''; });
     $app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { actual = Number(b.dataset.m); pintar(); });
-    const recargar = async () => { datos = await cargar(); pintar(); };
-    document.getElementById('p-hora')?.addEventListener('click', () => dialogoPedirHora(p, async x => { await acc.pedirHora(x); await recargar(); }));
+    const recargar = async () => { await traer(); pintar(); };
+    $app.querySelectorAll('[data-anular]').forEach(b => b.onclick = () => { const x = enLinea.find(y => y.id === b.dataset.anular);
+      dialogoAnular(p, x, { dialogo, avisar, anular: async () => { await acc.anularHora(x.id); await recargar().catch(() => {}); } }); });
+    $app.querySelectorAll('[data-cambiar]').forEach(b => b.onclick = async () => {
+      const x = enLinea.find(y => y.id === b.dataset.cambiar); b.disabled = true;
+      try {
+        const libres = await acc.horasLibres(p.id);
+        if (!libres?.activa) throw new Error('Para cambiar tu hora, escribe a la clínica');
+        dialogoReservar(p, libres, { dialogo, avisar, antes: x, cargar: () => acc.horasLibres(p.id), reservar: async n => { await acc.cambiarHora(x.id, n); await recargar().catch(() => {}); } });
+      } catch (err) { avisar(/fetch|network|load failed/i.test(err.message) ? 'No se pudieron ver las horas. Revisa tu conexión.' : err.message, true); }
+      finally { b.disabled = false; }
+    });
+    document.getElementById('p-hora')?.addEventListener('click', async e => {
+      const pedir = () => dialogoPedirHora(p, async x => { await acc.pedirHora(x); await recargar(); });
+      if (!acc.horasLibres) return pedir();
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const libres = await acc.horasLibres(p.id);
+        if (!libres?.activa) return pedir();
+        dialogoReservar(p, libres, { dialogo, avisar, pedir, cargar: () => acc.horasLibres(p.id), reservar: async x => { await acc.reservarHora(x); await recargar().catch(() => {}); } });
+      } catch (err) { avisar(/fetch|network|load failed/i.test(err.message) ? 'No se pudieron ver las horas. Revisa tu conexión.' : err.message, true); }
+      finally { b.disabled = false; }
+    });
     const responder = (i, acepta) => {
       const x = m.presupuestos[i];
       const nombre = prompt(`${acepta ? 'Aceptar' : 'Rechazar'} "${x.titulo}" por ${pesosP(x.total)}.\nEscribe tu nombre para confirmar:`, m.tutor?.nombre || '');

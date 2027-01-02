@@ -6,8 +6,8 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_LpAKt3Q9kTBawWWNzMpZBQ_O-I4IWRl
 // Nombre del producto (se mostrará en la app y en los correos).
 export const PRODUCTO = 'SaVetia';
 
-// Durante la prueba con veterinarios no se muestran planes, precios ni suscripciones. Con true vuelven a aparecer.
-export const MOSTRAR_PLANES = false;
+// Muestra planes y precios desde el 2 de enero de 2027. Con false se ocultan. Los botones de pago dependen de la función "pagos"; sin ella, cada plan se pide por WhatsApp.
+export const MOSTRAR_PLANES = true;
 
 // Condiciones que acepta quien paga un plan (se muestran en suscripcion.js). Si cambian, sube este número: se guarda con cada pago.
 export const CONDICIONES_PAGO = '1.0';

@@ -21,6 +21,11 @@ function nube() {
   s.poner = (x, f) => tabla(x).set(f.id, { actualizado: marca(), ...f });
   s.sb = {
     auth: { getSession: async () => ({ data: { session: s.sesion ? { user: { id: YO } } : null } }) },
+    async rpc(_, { p_paciente, p_con_tutor }) {
+      const p = t.pacientes.get(p_paciente); if (!p) return { error: { message: 'Este paciente ya no existe' } };
+      if (p_con_tutor && [...t.pacientes.values()].some(x => x.tutor_id === p.tutor_id && x.id !== p.id)) return { error: { message: 'Este tutor tiene otras mascotas' } };
+      t.pacientes.delete(p.id); if (p_con_tutor) t.tutores.delete(p.tutor_id); return { error: null };
+    },
     functions: { invoke: async () => ({ data: { ok: true, para: ['a@b.cl'] } }) },
     from(x) {
       const q = { op: 'leer', filtros: [], orden: [], x };
@@ -35,6 +40,7 @@ function nube() {
         if (!s.sesion) return { data: [], error: null, status: 200 };   // sin sesión, RLS no muestra ninguna fila
         if (q.op === 'borrar') { filas.forEach(f => tabla(x).delete(f.id)); return { data: filas, error: null, status: 200 }; }
         if (q.op === 'actualizar') return { data: filas.map(f => { const y = { ...f, ...q.fila, actualizado: marca() }; tabla(x).set(y.id, y); return y; }), error: null, status: 200 };
+        if (Array.isArray(q.fila)) { s.lotes = (s.lotes || 0) + 1; const ys = q.fila.map(f => ({ ...f, actualizado: marca() })); ys.forEach(y => tabla(x).set(y.id, y)); return { data: ys, error: null, status: 201 }; }
         if (q.op === 'insert' && tabla(x).has(q.fila.id)) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' }, status: 409 };
         const y = { ...q.fila, actualizado: marca() }; if (x === 'documentos') y.folio = tabla(x).size + 1;
         tabla(x).set(y.id, y); return { data: [y], error: null, status: 201 };
@@ -135,4 +141,55 @@ test('al cerrar, el equipo deja de sincronizar', async () => {
   await db.sincronizar(); db.cerrar();
   const antes = s.paginas; window.dispatchEvent(new Event('online')); await new Promise(r => setTimeout(r, 20));
   assert.equal(s.paginas, antes);
+});
+
+// ---------- Importar desde Excel ----------
+const planilla = (n, cada = 2) => { const tutores = Array.from({ length: Math.ceil(n / cada) }, (_, i) => ({ id: 't' + i, nombre: 'Tutor ' + i }));
+  return [tutores, Array.from({ length: n }, (_, i) => ({ id: 'p' + i, nombre: 'Mascota ' + i, tutor_id: 't' + Math.floor(i / cada) }))]; };
+
+test('una importación se sube por lotes y queda completa en la nube', async t => {
+  const s = nube(), db = await equipo(t, s);
+  await sinSenal(() => db.importar(...planilla(450)));
+  assert.equal(await db.pendientes(), 675);
+  await db.sincronizar();
+  assert.deepEqual([s.t.pacientes.size, s.t.tutores.size, await db.pendientes(), s.lotes], [450, 225, 0, 5]);
+});
+test('si la nube rechaza una fila del lote, las demás igual se suben', async t => {
+  const s = nube(), db = await equipo(t, s);
+  s.antes = q => q.x === 'pacientes' && q.op === 'upsert' && [q.fila].flat().some(f => f.id === 'p3') ? { data: null, error: { code: '23514', message: 'dato inválido' }, status: 400 } : null;
+  await db.importar(...planilla(6)); await db.sincronizar();
+  const e = await db.estado();
+  assert.deepEqual([s.t.pacientes.size, e.pendientes, e.errores.map(x => x.op.id)], [5, 0, ['p3']]);
+});
+test('si se corta la señal a mitad de la importación, sigue después sin perder nada', async t => {
+  const s = nube(), db = await equipo(t, s);
+  s.antes = q => q.x === 'pacientes' && q.op === 'upsert' ? { data: null, error: { message: 'Failed to fetch' }, status: 0 } : null;
+  await db.importar(...planilla(10));
+  assert.equal(await db.sincronizar(), false); assert.equal((await db.estado()).errores.length, 0);
+  await sinSenal(() => db.guardarPaciente({ id: 'p0', nombre: 'Corregida' }));
+  s.antes = null; await db.sincronizar();
+  assert.deepEqual([s.t.pacientes.size, s.t.pacientes.get('p0').nombre, (await db.paciente('p0')).nombre, await db.pendientes()], [10, 'Corregida', 'Corregida', 0]);
+});
+test('deshacer una importación conserva lo anterior y las fichas con atenciones', async t => {
+  const s = nube(); s.poner('tutores', { id: 'viejo', nombre: 'De antes' }); s.poner('pacientes', { id: 'pv', nombre: 'Antigua', tutor_id: 'viejo' });
+  const db = await equipo(t, s), [tutores, pacientes] = planilla(6);
+  await db.importar(tutores, [...pacientes, { id: 'px', nombre: 'Nueva', tutor_id: 'viejo' }]); await db.sincronizar();
+  s.poner('consultas', { id: 'c1', paciente_id: 'p0', fecha: '2027-01-02' });   // la anotó otro equipo
+  assert.deepEqual(await db.deshacerImportacion(), { quitados: 6, conservados: 1 });
+  assert.deepEqual([[...s.t.pacientes.keys()], [...s.t.tutores.keys()]], [['pv', 'p0'], ['viejo', 't0']]);
+  assert.deepEqual([(await db.filas('pacientes')).map(p => p.id).sort(), (await db.filas('tutores')).map(p => p.id).sort(), await db.ultimaImportacion()], [['p0', 'pv'], ['t0', 'viejo'], null]);
+});
+test('deshacer sin señal solo funciona si nada se había subido', async t => {
+  const s = nube(), db = await equipo(t, s);
+  await sinSenal(async () => { await db.importar(...planilla(4)); assert.equal((await db.deshacerImportacion()).quitados, 4); });
+  assert.equal(await db.pendientes(), 0); await db.sincronizar(); assert.equal(s.t.pacientes?.size || 0, 0);
+  await db.importar(...planilla(4)); await db.sincronizar();
+  await sinSenal(() => assert.rejects(db.deshacerImportacion(), /internet/));
+  assert.equal(s.t.pacientes.size, 4);
+});
+test('buscar no depende de las tildes', async t => {
+  const s = nube(); s.poner('tutores', { id: 't', nombre: 'Jorge Muñoz' }); s.poner('pacientes', { id: 'p', nombre: 'Óscar', tutor_id: 't' });
+  const db = await equipo(t, s);
+  for (const q of ['munoz', 'MUÑOZ', 'oscar', 'Óscar']) assert.equal((await db.buscarPacientes(q)).length, 1, q);
+  assert.equal((await db.buscarTutores('munoz')).length, 1);
 });
