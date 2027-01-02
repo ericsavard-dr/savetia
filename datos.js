@@ -3,6 +3,7 @@
 //  - demo(): datos de ejemplo guardados solo en este navegador, para probar la app sin cuenta.
 
 import { llano } from './texto.js';
+import { calcularHoras, SERVICIOS_DIRECTOS } from './reservas.js';
 const limpiarBusqueda = q => String(q || '').replace(/[,()*%\\]/g, ' ').trim();
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === 'x' ? r : (r&3|8)).toString(16); }));
@@ -87,7 +88,7 @@ function semilla() {
   const a = (dias, h, m = 0) => { const d = new Date(hoy); d.setDate(d.getDate() + dias); d.setHours(h, m); return d.toISOString(); };
   const f = dias => { const d = new Date(hoy); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
   const clinica = { id: 'demo-clinica', nombre: 'Veterinaria Los Andes', rut: '', direccion: "O'Higgins 178", ciudad: 'Los Andes',
-    telefono: '+56 9 7477 7300', correo: 'contacto@vetlosandes.cl', sitio_web: 'https://vetlosandes.cl', logo: null, minutos_cita: 30, zona: 'America/Santiago' };
+    telefono: '+56 9 7477 7300', correo: 'contacto@vetlosandes.cl', sitio_web: 'https://vetlosandes.cl', logo: null, minutos_cita: 30, zona: 'America/Santiago', reservas: { activa: true } };
   const yo = { id: 'demo-yo', clinica_id: clinica.id, nombre: 'Eric Savard', correo: 'demo@vetlosandes.cl', rol: 'admin', agenda_nombre: 'Eric Savard',
     horario: { 1: H_ERIC, 2: H_ERIC, 3: H_ERIC, 4: H_ERIC, 5: H_ERIC, 6: [['09:00','13:00']] }, rut: '', titulo: 'Médico Veterinario', firma: null, activo: true };
   const arl = { id: 'demo-arl', clinica_id: clinica.id, nombre: 'Arlette Borie', correo: 'arlette@vetlosandes.cl', rol: 'veterinario', agenda_nombre: 'Arlette Borie',
@@ -440,6 +441,21 @@ export function demo() {
       bd.solicitudes ||= [];
       if (bd.solicitudes.filter(s => s.tutor_id === p.tutor_id && s.estado === 'pendiente').length >= 3) throw new Error('Ya tienes 3 solicitudes pendientes. La clínica te contactará pronto.');
       guardar('solicitudes', { paciente_id: p.id, tutor_id: p.tutor_id, servicio: servicio || 'Consulta', dia, franja: ['Mañana', 'Tarde'].includes(franja) ? franja : 'Cualquiera', motivo: motivo || null, estado: 'pendiente' });
+    },
+    async horasLibres(correo, id) {
+      const t = bd.tutores.filter(x => (x.correo || '').toLowerCase() === correo.toLowerCase()).map(x => x.id), clinica = bd.clinicas[0];
+      if (!bd.pacientes.some(p => p.id === id && t.includes(p.tutor_id) && !p.fallecido)) throw new Error('Mascota no encontrada');
+      return clinica.reservas?.activa ? { activa: true, minutos: clinica.minutos_cita, horas: calcularHoras({ clinica, perfiles: bd.perfiles, citas: bd.citas, bloqueos: bd.bloqueos, turnos: bd.turnos }) } : { activa: false };
+    },
+    async reservarHora(correo, x) {
+      if (!SERVICIOS_DIRECTOS.includes(x.servicio)) throw new Error('Ese servicio se coordina con la clínica');
+      const libres = await this.horasLibres(correo, x.paciente_id);
+      if (!libres.activa) throw new Error('La clínica no está recibiendo reservas en línea');
+      const p = bd.pacientes.find(y => y.id === x.paciente_id), t = bd.tutores.find(y => y.id === p.tutor_id);
+      if (bd.citas.filter(c => c.tutor_id === t.id && c.origen === 'web' && new Date(c.inicio) > new Date() && ['agendada', 'confirmada'].includes(c.estado)).length >= 3) throw new Error('Ya tienes 3 horas reservadas. Para otra, escribe a la clínica.');
+      if (!libres.horas.some(h => h[0] === x.veterinario && h[1] === x.inicio)) throw new Error('Esa hora ya no está disponible. Elige otra.');
+      guardar('citas', { inicio: x.inicio, duracion_min: libres.minutos, veterinario: x.veterinario, paciente_id: p.id, tutor_id: t.id, tutor_nombre: t.nombre, telefono: t.telefono, correo: t.correo, mascota: p.nombre,
+        especie: p.especie, motivo: x.servicio + (x.motivo ? ': ' + x.motivo : ''), estado: 'agendada', origen: 'web' });
     },
     async responderPresupuesto(correo, id, acepta, nombre) {
       if (!String(nombre || '').trim()) throw new Error('Escribe tu nombre');

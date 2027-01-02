@@ -536,3 +536,12 @@ label.btn:focus-within{outline:3px solid var(--azul);outline-offset:2px}
 #imp summary::before{content:'▸'}#imp details[open] summary::before{content:'▾'}
 .imp-lista{margin:0;padding-left:18px;font-size:14px;max-height:220px;overflow:auto}
 .imp-lista li{margin-bottom:5px;overflow-wrap:anywhere}
+
+/* Reserva de hora exacta en el portal del tutor */
+#r-horas{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;max-height:230px;overflow:auto;padding:4px}
+#r-horas label{position:relative;display:block;margin:0}
+#r-horas p{grid-column:1/-1;margin:0}
+#r-horas input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#r-horas span{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--borde);border-radius:9px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--azul)}
+#r-horas input:checked+span{background:var(--azul);color:#fff;border-color:var(--azul)}
+#r-horas input:focus-visible+span{outline:3px solid var(--azul);outline-offset:2px}

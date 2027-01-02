@@ -119,6 +119,7 @@ Las recetas y órdenes no se informan al SII (solo boletas y facturas). Próximo
 ## Archivos
 - `index.html`, `app.js`, `datos.js`, `documentos.js`, `estilos.css`: la app. `local.js`: copia local y sincronización. `diagramas.js`: odontograma y mapa del cuerpo. `bianca.js`: asistente del tutor. `orientacion.js`: pasos por síntomas (los de Miko). `vendedor.js`: panel del vendedor. `suscripcion.js`: pantalla y pago de la suscripción.
 - `importar.js`, `planilla.js`, `texto.js`: importar tutores y pacientes desde Excel (.xlsx) o CSV, sin librerías. La planilla se lee en el equipo. Deshacer usa `supabase/eliminar-ficha.sql`.
+- `reservas.js`: reserva de hora exacta desde el portal del tutor. Necesita `supabase/reservas.sql` (correr una vez, después de `esquema.sql`). Sin ese archivo en la base, el portal sigue con la solicitud de día y horario. Cada clínica la activa en Clínica → Reservas en línea.
 - `exportar.js`: descarga los datos de la clínica en un Excel (Clínica → Datos y privacidad, solo administrador). Se arma en el equipo y funciona sin internet. La hoja Pacientes se puede volver a importar.
 - `pruebas/`: pruebas automáticas de trabajo sin señal, Caja, precios y archivos de la app instalada. Se corren con `cd pruebas && npm ci && npm test`, y solas en GitHub con cada cambio.
 - `.claude/skills/`: guías que usa Claude al trabajar en este repositorio (Supabase, base de datos, diseño y accesibilidad). `verificar.html`, `verificar.js`: verificación pública.
