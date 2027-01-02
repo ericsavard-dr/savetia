@@ -30,7 +30,7 @@ const CORREO = 'savetia.app@gmail.com';
 const PRECIO_MES: Record<string, Record<number, number>> = {
   'Básico': { 1: 17000, 3: 16800, 6: 16500, 12: 15300 },
   'Profesional': { 1: 25000, 3: 24400, 6: 22300, 12: 21700 },
-  'Clínica plus': { 1: 40000, 3: 39500, 6: 38400, 12: 36800 }
+  'Clínica plus': { 1: 31600, 3: 31500, 6: 31200, 12: 30800 }
 };
 const PERIODO: Record<number, string> = { 1: 'mensual', 3: 'trimestral', 6: 'semestral', 12: 'anual' };
 

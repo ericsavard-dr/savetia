@@ -3,7 +3,7 @@
 import { VENTAS_WHATSAPP, VENTAS_CORREO, MOSTRAR_PLANES, ETIQUETA_PROFESIONAL } from './config.js';
 
 export const ORDEN = ['Prueba', 'Básico', 'Profesional', 'Clínica plus'];
-export const PRECIO = { 'Prueba': 0, 'Básico': 17000, 'Profesional': 25000, 'Clínica plus': 40000 }; // CLP al mes con IVA incluido, pago mensual
+export const PRECIO = { 'Prueba': 0, 'Básico': 17000, 'Profesional': 25000, 'Clínica plus': 31600 }; // CLP al mes con IVA incluido, pago mensual
 // Suscripción por período: mientras más largo, menor el precio por mes. Valores con IVA incluido, precio por mes.
 export const PERIODOS = [
   { meses: 1, nombre: 'Mensual', corto: '1 mes' },
@@ -16,7 +16,7 @@ export const PERIODOS = [
 export const PRECIO_MES = {
   'Básico': { 1: 17000, 3: 16800, 6: 16500, 12: 15300 },
   'Profesional': { 1: 25000, 3: 24400, 6: 22300, 12: 21700 },
-  'Clínica plus': { 1: 40000, 3: 39500, 6: 38400, 12: 36800 }
+  'Clínica plus': { 1: 31600, 3: 31500, 6: 31200, 12: 30800 }
 };
 export const precioMes = (plan, meses = 1) => PRECIO_MES[plan]?.[meses] ?? PRECIO[plan] ?? 0;
 export const totalPeriodo = (plan, meses) => precioMes(plan, meses) * meses;
