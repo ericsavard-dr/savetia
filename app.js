@@ -18,6 +18,7 @@ import { montarBianca } from './bianca.js';
 import { htmlInstrucciones, NIVELES } from './instrucciones.js';
 import { agregarMicrofonos, detenerDictado } from './voz.js';
 import { abrirImportador } from './importar.js';
+import { abrirExportador } from './exportar.js';
 import { planDe, incluye, limite, pantallaBloqueada, activarPeriodos, textoLimite, vencido, MODULO, PRUEBA_COMPLETA, enPruebaCompleta, botonWhatsApp } from './planes.js';
 import { especieDiagrama, editorOdontograma, editorMapa, odontogramaSVG, mapaSVG, resumenOdontograma, textoHallazgo } from './diagramas.js';
 
@@ -1632,8 +1633,9 @@ async function vistaClinica(el) {
     </form>`;
   el.insertAdjacentHTML('beforeend', `<div class="tarjeta"><h2 style="margin-top:0">Datos y privacidad</h2>
     <p class="sutil">Registra datos de tutores solo con su autorización. Este equipo guarda una copia para trabajar sin internet: usa clave y cierra la sesión si es compartido.</p>
-    <div class="fila"><a class="btn chico sec" href="mailto:savetia.app@gmail.com?subject=${encodeURIComponent('Solicitud sobre mis datos: ' + clinica.nombre)}&body=${encodeURIComponent('Hola. Necesito (deja solo una):\n- una copia de los datos\n- corregir datos\n- eliminar los datos\n\nClínica: ' + clinica.nombre + '\nMi correo de la cuenta: ' + (yo.correo || ''))}">Pedir copia o eliminación</a>${ENLACE_AVISOS}</div></div>`);
+    <div class="fila">${admin ? '<button type="button" class="btn chico" id="exportar">Descargar mis datos en Excel</button>' : ''}<a class="btn chico sec" href="mailto:savetia.app@gmail.com?subject=${encodeURIComponent('Solicitud sobre mis datos: ' + clinica.nombre)}&body=${encodeURIComponent('Hola. Necesito (deja solo una):\n- una copia de los datos\n- corregir datos\n- eliminar los datos\n\nClínica: ' + clinica.nombre + '\nMi correo de la cuenta: ' + (yo.correo || ''))}">Pedir copia o eliminación</a>${ENLACE_AVISOS}</div></div>`);
   el.querySelectorAll('[data-pulsar]').forEach(b => b.onclick = () => document.getElementById(b.dataset.pulsar)?.click());
+  el.querySelector('#exportar')?.addEventListener('click', () => abrirExportador({ db, clinica, dialogo, avisar }));
   el.querySelector('#subir-logo')?.addEventListener('change', async e => {
     const a = e.target.files[0]; if (!a) return;
     logo = await imagenAchicada(a, 500, 300); el.querySelector('#logo-caja').innerHTML = logoClinica(logo, 'grande');

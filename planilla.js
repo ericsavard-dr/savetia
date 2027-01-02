@@ -104,3 +104,53 @@ async function leerExcel(bytes) {
   }
   return hojas;
 }
+
+// ---------- Escribir Excel ----------
+// hojas: [{ nombre, columnas: [[título, ancho]], filas: [[valor]] }]. Un valor puede ser texto, número, sí/no, Date (fecha y hora) o { dia: 'AAAA-MM-DD' }.
+// El texto se guarda como texto: algo que empiece con «=» nunca se ejecuta como fórmula.
+const CELDA_MAXIMA = 32767;   // tope de Excel por celda
+const TABLA = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n; });
+const crc = b => { let c = ~0; for (let i = 0; i < b.length; i++) c = TABLA[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+const xml = s => s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, m => m.length === 2 ? m : '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const letra = i => (i >= 26 ? letra(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + i % 26);
+const serie = (...f) => (Date.UTC(...f) - Date.UTC(1899, 11, 30)) / 864e5;
+
+function celda(v, ref, res, estilo = 0) {
+  if (v == null || v === '') return '';
+  if (v instanceof Date) return isNaN(v) ? '' : `<c r="${ref}" s="3"><v>${serie(v.getFullYear(), v.getMonth(), v.getDate(), v.getHours(), v.getMinutes())}</v></c>`;
+  if (v.dia !== undefined) { const m = String(v.dia || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? `<c r="${ref}" s="2"><v>${serie(+m[1], m[2] - 1, +m[3])}</v></c>` : ''; }
+  if (typeof v === 'number') return isFinite(v) ? `<c r="${ref}"><v>${v}</v></c>` : '';
+  let t = typeof v === 'boolean' ? (v ? 'Sí' : 'No') : String(v);
+  if (t.length > CELDA_MAXIMA) { t = t.slice(0, CELDA_MAXIMA - 20) + ' […texto cortado]'; res.cortadas++; }
+  return `<c r="${ref}" t="inlineStr" s="${estilo || 4}"><is><t xml:space="preserve">${xml(t)}</t></is></c>`;
+}
+async function comprimir(b) {
+  if (!globalThis.CompressionStream) return null;   // sin compresión también es un Excel válido
+  try { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); } catch { return null; }
+}
+export async function escribirExcel(hojas) {
+  const res = { cortadas: 0 }, E = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/', doc = NS + 'officeDocument/2006/relationships', main = NS + 'spreadsheetml/2006/main';
+  const archivos = {
+    '[Content_Types].xml': `${E}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${hojas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`,
+    '_rels/.rels': `${E}<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${doc}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `${E}<workbook xmlns="${main}" xmlns:r="${doc}"><sheets>${hojas.map((h, i) => `<sheet name="${xml(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `${E}<Relationships xmlns="${NS}package/2006/relationships">${hojas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${doc}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${hojas.length + 1}" Type="${doc}/styles" Target="styles.xml"/></Relationships>`,
+    // Estilos: 0 normal, 1 títulos, 2 fecha, 3 fecha y hora, 4 texto
+    'xl/styles.xml': `${E}<styleSheet xmlns="${main}"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd\\-mm\\-yyyy"/><numFmt numFmtId="165" formatCode="dd\\-mm\\-yyyy\\ hh:mm"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF16607E"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf><xf numFmtId="165" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf><xf numFmtId="49" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
+  };
+  hojas.forEach((h, i) => {
+    const fila = (vs, n, estilo) => `<row r="${n}">${vs.map((v, k) => celda(v, letra(k) + n, res, estilo)).join('')}</row>`, ancho = letra(h.columnas.length - 1);
+    archivos[`xl/worksheets/sheet${i + 1}.xml`] = `${E}<worksheet xmlns="${main}"><sheetViews><sheetView workbookViewId="0"${i ? '' : ' tabSelected="1"'}><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${h.columnas.map(([, a], k) => `<col min="${k + 1}" max="${k + 1}" width="${a}" customWidth="1"/>`).join('')}</cols><sheetData>${fila(h.columnas.map(c => c[0]), 1, 1)}${h.filas.map((f, k) => fila(f, k + 2)).join('')}</sheetData>${h.filas.length ? `<autoFilter ref="A1:${ancho}${h.filas.length + 1}"/>` : ''}</worksheet>`;
+  });
+  const partes = [], indice = []; let en = 0;
+  for (const [nombre, texto] of Object.entries(archivos)) {
+    const n = new TextEncoder().encode(nombre), crudo = new TextEncoder().encode(texto), chico = await comprimir(crudo), datos = chico || crudo;
+    const cab = (firma, largo, d) => { const v = new DataView(new ArrayBuffer(largo)); v.setUint32(0, firma, true); v.setUint16(d, 20, true); v.setUint16(d + 2, 0x800, true); v.setUint16(d + 4, chico ? 8 : 0, true);
+      v.setUint16(d + 8, 0x21, true); v.setUint32(d + 10, crc(crudo), true); v.setUint32(d + 14, datos.length, true); v.setUint32(d + 18, crudo.length, true); v.setUint16(d + 22, n.length, true); return v; };
+    const l = cab(0x04034b50, 30, 4), c = cab(0x02014b50, 46, 6); c.setUint16(4, 20, true); c.setUint32(42, en, true);
+    partes.push(l, n, datos); indice.push(c, n); en += 30 + n.length + datos.length;
+  }
+  const largo = indice.reduce((s, x) => s + x.byteLength, 0), f = new DataView(new ArrayBuffer(22)), k = Object.keys(archivos).length;
+  f.setUint32(0, 0x06054b50, true); f.setUint16(8, k, true); f.setUint16(10, k, true); f.setUint32(12, largo, true); f.setUint32(16, en, true);
+  return { archivo: new Blob([...partes, ...indice, f], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), cortadas: res.cortadas };
+}
