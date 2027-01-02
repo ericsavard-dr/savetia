@@ -1,7 +1,10 @@
 // Pagos y boletas: qué documento tributario corresponde a cada pago, cuáles faltan por emitir y cómo cobrar a distancia.
 // La app NO emite documentos ante el SII: la clínica los emite en el SII o en su proveedor y aquí registra el folio.
+// En el modo prueba se pueden emitir boletas simuladas, para probar cómo sería (cobro.js).
 // Los documentos se guardan dentro de cada pago de la cuenta (pagos[].docs). La configuración va en clinicas.cobros (supabase/cobros.sql).
 import { pesos } from './gestion.js';
+import { totalItem } from './cuentas.js';
+import { claveEmision, pdfBoleta } from './cobro.js';
 
 const REGIMENES = {
   empresa: 'Empresa o persona con giro comercial (servicios con IVA)',
@@ -53,6 +56,48 @@ export function crearCobros(h) {
   const pacienteDe = c => c.paciente_id ? db().paciente(c.paciente_id).catch(() => null) : null;
   const nombreDe = (c, p) => p ? `${p.nombre}${p.tutor ? ' · ' + p.tutor.nombre : ''}` : c.cliente || 'Venta sin ficha';
 
+  // ---------- Emisión (hoy solo simulada, en el modo prueba) ----------
+  // La boleta de honorarios y las facturas siguen a mano: son otro trámite o piden más datos del cliente.
+  const puedeEmitir = () => !!db().emitirBoleta && ['empresa', 'sociedad'].includes(config().regimen);
+  const porEmitir = c => puedeEmitir() ? suma(pendientesDe(c)) : 0;
+  const automatica = () => puedeEmitir() && config().emision === 'auto';
+  const simuladas = c => [...new Map((c.pagos || []).flatMap(p => p.docs || []).filter(d => d.simulada).map(d => [d.tipo + d.folio, d])).values()];
+  // Emite lo pendiente de una cuenta y devuelve sus pagos. Si no hay señal o falla, quedan en cola y siguen en "Por emitir".
+  const emitiendo = new Set();
+  async function emitir(cuenta, callado = false) {
+    if (emitiendo.has(cuenta.id)) return null;
+    emitiendo.add(cuenta.id);
+    try {
+      const actual = (await db().filas('cuentas')).find(x => x.id === cuenta.id) || cuenta, ps = pendientesDe(actual);
+      if (!ps.length || !puedeEmitir()) return actual.pagos;
+      const ids = new Set(ps.map(p => p.id)), productos = await db().filas('productos');
+      const guardar = async cambio => { const pagos = actual.pagos.map(p => ids.has(p.id) ? cambio(p) : p); await db().guardarFila('cuentas', { id: actual.id, pagos }, actual); return pagos; };
+      let docs, error = navigator.onLine ? '' : 'Sin internet';
+      if (!error) try { docs = await db().emitirBoleta({ clave: claveEmision(actual, ps), docs: partes(actual, suma(ps), config(), productos).map(({ tipo, monto }) => ({ tipo, monto })) }); } catch (e) { error = e.message; }
+      if (error) {
+        const pagos = ps.every(p => p.en_cola) ? actual.pagos : await guardar(p => ({ ...p, en_cola: true }));
+        if (!callado) avisar(`${error}. El pago quedó guardado y la boleta, en Por emitir`, true);
+        return pagos;
+      }
+      const pagos = await guardar(({ en_cola, ...p }) => ({ ...p, docs }));
+      if (!callado) avisar(`Boleta simulada N° ${docs.map(d => d.folio).join(' y ')}. No se envió al SII`);
+      return pagos;
+    } finally { emitiendo.delete(cuenta.id); }
+  }
+  // Al volver la señal se emite lo que quedó en cola.
+  async function emitirCola() {
+    if (!h.clinica || !db()?.emitirBoleta || !navigator.onLine) return;
+    let n = 0;
+    for (const c of await db().filas('cuentas')) if (pendientesDe(c).some(p => p.en_cola) && (await emitir(c, true))?.every(p => !p.en_cola)) n++;
+    if (n) avisar(n === 1 ? 'Se emitió una boleta simulada que estaba en espera' : `Se emitieron ${n} boletas simuladas que estaban en espera`);
+  }
+  window.addEventListener('online', () => emitirCola().catch(() => {}));
+  function verBoleta(c, doc, pac) {
+    // Con pagos por partes o dos documentos, el detalle de la cuenta no suma lo mismo que la boleta: se resume en una línea.
+    const exacto = doc.monto === c.total, items = exacto ? c.items.map(i => ({ nombre: `${i.cantidad === 1 ? '' : i.cantidad + ' × '}${i.nombre}`, total: totalItem(i) })) : [{ nombre: doc.tipo === 'boleta_exenta' ? 'Servicios veterinarios' : 'Atención veterinaria y productos', total: doc.monto }];
+    return pdfBoleta({ doc, clinica: clinica(), cliente: pac?.tutor?.nombre || c.cliente || 'Venta mostrador', items, nombre: TIPOS_DOC[doc.tipo], pesos }).catch(e => avisar('No se pudo generar: ' + e.message, true));
+  }
+
   async function vistaBoletas(el, r) {
     const [cuentas, productos] = await Promise.all([db().filas('cuentas'), db().filas('productos')]);
     const cfg = config(), admin = h.yo?.rol === 'admin';
@@ -62,6 +107,7 @@ export function crearCobros(h) {
     const lista = [...emitidos.values()].sort((a, b) => b.fecha.localeCompare(a.fecha));
     let pestana = ['pendientes', 'emitidas', 'cobro', 'ley'].includes(r.params.get('t')) ? r.params.get('t') : cfg.regimen ? 'pendientes' : 'cobro';
     el.innerHTML = `<div class="cabecera"><h1>Pagos y boletas</h1></div>
+      ${puedeEmitir() ? '<div class="tarjeta plan-aviso"><b>Boletas simuladas.</b> Estás en el modo prueba: puedes emitir boletas de ejemplo, que no tienen validez ni llegan al SII.</div>' : ''}
       <p class="sutil">SaVetia no envía documentos al SII. Emite cada boleta o factura en el SII o con tu proveedor, y anota aquí su folio para saber qué falta.</p>
       <div class="pestanas">${[['pendientes', `Por emitir (${pend.length})`], ['emitidas', `Emitidas (${lista.length})`], ['cobro', 'Cómo cobro'], ['ley', 'Qué debo emitir']].map(([k, t]) => `<button data-t="${k}">${t}</button>`).join('')}</div><div id="pest"></div>`;
     const pest = el.querySelector('#pest');
@@ -72,13 +118,19 @@ export function crearCobros(h) {
       if (k === 'pendientes') {
         if (!cfg.regimen) { pest.innerHTML = '<p class="vacio">Primero indica cómo emites tus documentos en <b>Cómo cobro</b>.</p>'; return; }
         const filas = await Promise.all(pend.slice(0, 100).map(async ({ c, ps }) => `<button class="item" data-c="${c.id}" style="text-align:left;cursor:pointer"><span class="crece"><b>${esc(nombreDe(c, await pacienteDe(c)))}</b>
-          <span class="sutil">${esc(fechaCorta(ps[0].fecha))} · ${esc([...new Set(ps.map(p => p.medio))].join(', '))} · ${esc(partes(c, suma(ps), cfg, productos).map(x => TIPOS_DOC[x.tipo]).join(' + '))}</span></span><b>${pesos(suma(ps))}</b></button>`));
+          <span class="sutil">${ps.some(p => p.en_cola) ? '<b>En espera</b> · ' : ''}${esc(fechaCorta(ps[0].fecha))} · ${esc([...new Set(ps.map(p => p.medio))].join(', '))} · ${esc(partes(c, suma(ps), cfg, productos).map(x => TIPOS_DOC[x.tipo]).join(' + '))}</span></span><b>${pesos(suma(ps))}</b></button>`));
         if (pestana !== k) return;
         pest.innerHTML = `<p class="sutil">Pagos sin documento desde el ${esc(fechaCorta(desde()))}.${cfg.tarjeta === 'voucher' && cfg.regimen !== 'independiente' ? ' Los pagos con tarjeta no aparecen, porque tu voucher vale como boleta.' : ''}</p>
+          ${puedeEmitir() && pend.length ? `<p><button type="button" class="btn" id="emitir-todo">Emitir ${pend.length === 1 ? 'la boleta simulada' : `las ${pend.length} boletas simuladas`}</button></p>` : ''}
           <div class="lista">${filas.join('') || '<p class="vacio">No falta ningún documento.</p>'}</div>`;
+        pest.querySelector('#emitir-todo')?.addEventListener('click', async e => {
+          e.target.disabled = true; let listas = 0;
+          for (const { c } of pend) if (!pendientesDe({ ...c, pagos: await emitir(c, true).catch(() => null) || c.pagos }).length) listas++;
+          avisar(listas === pend.length ? `${listas} ${listas === 1 ? 'boleta simulada emitida' : 'cuentas con boleta simulada'}` : `Emitidas ${listas} de ${pend.length}. El resto sigue en Por emitir`, listas < pend.length); h.mostrar();
+        });
         pest.querySelectorAll('[data-c]').forEach(b => b.onclick = () => dialogoDocumentos(cuentas.find(c => c.id === b.dataset.c), productos));
       } else if (k === 'emitidas') {
-        pest.innerHTML = `<div class="lista">${lista.map(d => `<div class="item"><span class="crece"><b>${TIPOS_DOC[d.tipo] || ''} N° ${esc(d.folio)}</b>
+        pest.innerHTML = `<div class="lista">${lista.map(d => `<div class="item"><span class="crece"><b>${TIPOS_DOC[d.tipo] || ''} N° ${esc(d.folio)}</b>${d.simulada ? ' <span class="chip vencida">Simulada</span>' : ''}
           <span class="sutil">${esc(fechaCorta(d.fecha))}${d.razon_social ? ' · ' + esc(d.razon_social) + ' · ' + esc(d.rut) : ''}${d.c.estado === 'anulada' ? ' · cuenta anulada: revisa la nota de crédito' : ''}</span></span><b>${pesos(d.monto)}</b></div>`).join('') || '<p class="vacio">Aún no registras documentos.</p>'}</div>`;
       } else if (k === 'ley') pest.innerHTML = guia();
       else formulario(pest, admin);
@@ -110,6 +162,7 @@ export function crearCobros(h) {
       <form class="grid tarjeta" id="f-cob"><h2 class="ancho" style="margin:0">Tus documentos</h2>
       <label class="ancho">¿Cómo emites?<select name="regimen" required${no}><option value="">Elige una opción</option>${Object.entries(REGIMENES).map(([k, t]) => `<option value="${k}"${k === c.regimen ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="ancho">Cuando pagan con tarjeta<select name="tarjeta"${no}><option value="boleta">Emito una boleta aparte</option><option value="voucher"${c.tarjeta === 'voucher' ? ' selected' : ''}>El voucher de mi máquina vale como boleta</option></select></label>
+      ${db().emitirBoleta ? `<label class="ancho">Emisión de boletas (simulada)<select name="emision"${no}><option value="">Con un botón, cuando yo decida</option><option value="auto"${c.emision === 'auto' ? ' selected' : ''}>Sola, al quedar pagada la cuenta</option></select></label>` : ''}
       <h2 class="ancho" style="margin:8px 0 0">Para que te paguen a distancia</h2>
       <p class="ancho sutil" style="margin:0">El dinero llega directo a tu cuenta. SaVetia no lo recibe ni cobra comisión.</p>
       ${campo('titular', 'Titular de la cuenta')}${campo('rut_titular', 'RUT del titular')}${campo('banco', 'Banco')}
@@ -179,6 +232,6 @@ export function crearCobros(h) {
       c.link_pago ? `Pago en línea: ${c.link_pago}` : '', 'Cuando pagues, envíanos el comprobante. ¡Gracias!'].filter(Boolean).join('\n\n');
     window.open(`https://wa.me/${numeroWA(pac?.tutor?.telefono)}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
   }
-  const resumenDocs = c => [...new Set((c.pagos || []).flatMap(p => (p.docs || []).map(d => `${TIPOS_DOC[d.tipo]} N° ${d.folio}`)))];
-  return { vistaBoletas, dialogoDocumentos, pedirPago, resumenDocs };
+  const resumenDocs = c => [...new Set((c.pagos || []).flatMap(p => (p.docs || []).map(d => `${TIPOS_DOC[d.tipo]} N° ${d.folio}${d.simulada ? ' (simulada)' : ''}`)))];
+  return { vistaBoletas, dialogoDocumentos, pedirPago, resumenDocs, porEmitir, automatica, emitir, simuladas, verBoleta };
 }

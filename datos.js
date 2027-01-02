@@ -4,6 +4,7 @@
 
 import { llano } from './texto.js';
 import { calcularHoras, permisos, SERVICIOS_DIRECTOS } from './reservas.js';
+import { emisorSimulado } from './cobro.js';
 const limpiarBusqueda = q => String(q || '').replace(/[,()*%\\]/g, ' ').trim();
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === 'x' ? r : (r&3|8)).toString(16); }));
@@ -88,7 +89,7 @@ function semilla() {
   const a = (dias, h, m = 0) => { const d = new Date(hoy); d.setDate(d.getDate() + dias); d.setHours(h, m); return d.toISOString(); };
   const f = dias => { const d = new Date(hoy); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
   const clinica = { id: 'demo-clinica', nombre: 'Veterinaria Los Andes', rut: '', direccion: "O'Higgins 178", ciudad: 'Los Andes',
-    telefono: '+56 9 7477 7300', correo: 'contacto@vetlosandes.cl', sitio_web: 'https://vetlosandes.cl', logo: null, minutos_cita: 30, zona: 'America/Santiago', reservas: { activa: true } };
+    telefono: '+56 9 7477 7300', correo: 'contacto@vetlosandes.cl', sitio_web: 'https://vetlosandes.cl', logo: null, minutos_cita: 30, zona: 'America/Santiago', reservas: { activa: true }, cobros: { regimen: 'empresa', tarjeta: 'boleta', emision: '' } };
   const yo = { id: 'demo-yo', clinica_id: clinica.id, nombre: 'Eric Savard', correo: 'demo@vetlosandes.cl', rol: 'admin', agenda_nombre: 'Eric Savard',
     horario: { 1: H_ERIC, 2: H_ERIC, 3: H_ERIC, 4: H_ERIC, 5: H_ERIC, 6: [['09:00','13:00']] }, rut: '', titulo: 'Médico Veterinario', firma: null, activo: true };
   const arl = { id: 'demo-arl', clinica_id: clinica.id, nombre: 'Arlette Borie', correo: 'arlette@vetlosandes.cl', rol: 'veterinario', agenda_nombre: 'Arlette Borie',
@@ -291,6 +292,7 @@ function bloqueosDeEjemplo() {
 export function demo() {
   let bd = JSON.parse(localStorage.getItem(CLAVE) || 'null') || semilla();
   bd.bloqueos ||= bloqueosDeEjemplo();
+  bd.clinicas[0].cobros ||= { regimen: 'empresa', tarjeta: 'boleta', emision: '' };
   if (!bd.productos) Object.assign(bd, gestionDeEjemplo(bd));
   if (!bd.hospitalizaciones) Object.assign(bd, hospitalDeEjemplo(bd));
   if (!bd.peluqueria) Object.assign(bd, clientesDeEjemplo(bd));
@@ -414,6 +416,8 @@ export function demo() {
     async auditoria(desde) { return copia((bd.auditoria || []).filter(a => a.en >= desde)); },
     async filas(tabla) { return copia(bd[tabla] || []); },
     guardarFila: async (tabla, fila) => { bd[tabla] ||= []; return guardar(tabla, fila); },
+    // Boletas de ejemplo: no llegan al SII (cobro.js).
+    emitirBoleta: async pedido => { bd.emision ||= { folios: {}, emitidas: {} }; const docs = emisorSimulado(bd.emision, new Date().toLocaleDateString('en-CA'))(pedido); grabar(); return copia(docs); },
     // Portal del tutor en modo prueba: mismo formato que la función mi_historial de la base.
     async miHistorial(correo) {
       const cl = bd.clinicas[0];
