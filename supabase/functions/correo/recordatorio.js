@@ -1,4 +1,4 @@
-// Correo de recordatorio de una cita. Va aparte de index.ts para poder probarlo sin enviar nada (pruebas/recordatorio.test.js).
+// Correos de recordatorio de una cita y de una vacuna o antiparasitario. Van aparte de index.ts para poder probarlo sin enviar nada (pruebas/recordatorio.test.js).
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // c: cita · cl: clínica · cuando: "lunes, 4 de enero a las 10:00" · enlace: { codigo, anular, cambiar } o null (sin botones)
@@ -21,4 +21,13 @@ export function correoCita({ c, cl, cuando, enlace, app, pie }) {
   </div></div>`;
   const texto = `${saludo},\n\n${base}\n\n${botones.map(([t, a]) => `${t}: ${url(a)}`).join('\n')}\n\n${fin}\nEste enlace es personal: no lo reenvíes.${pie}`;
   return { asunto, texto, html };
+}
+
+// v: vacuna o antiparasitario · p: paciente · t: tutor · cl: clínica. Si la clínica recibe reservas en línea, ofrece el portal.
+export function correoVacuna({ v, p, t, cl, app, pie }) {
+  const mascota = p.nombre || 'tu mascota', vacuna = v.tipo === 'Vacuna', que = vacuna ? `la vacuna ${v.producto}` : `el ${String(v.tipo).toLowerCase()} (${v.producto})`;
+  const llamar = `responde este correo${cl.telefono ? ' o escríbenos al ' + cl.telefono : ''}`;
+  const reservar = cl.reservas?.activa ? `Puedes pedir la hora en tu portal: ${app}\nEntra con este mismo correo. Si no encuentras una hora que te sirva, ${llamar}.` : `Para reservar tu hora, ${llamar}.`;
+  return { asunto: `Recordatorio: ${mascota} tiene ${vacuna ? 'vacuna' : 'dosis'} mañana`,
+    texto: `Hola${t.nombre ? ' ' + t.nombre : ''},\n\nTe recordamos que mañana a ${mascota} le corresponde ${que}.\n\n${reservar}${pie}` };
 }

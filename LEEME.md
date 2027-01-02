@@ -42,7 +42,7 @@ En **Project Settings → API Keys** copiar la *Project URL* y la clave **anon /
 
 ### 3. Correos (recetas, órdenes y recordatorios)
 1. Crear cuenta en [resend.com](https://resend.com) (gratis hasta 3.000 correos al mes) y verificar un dominio para enviar (ej. `avisos.vetlosandes.cl`).
-2. Supabase → **Edge Functions → Deploy a new function → Via editor**: nombre `correo`, pegar `supabase/functions/correo/index.ts` y desplegar.
+2. Supabase → **Edge Functions → Deploy a new function → Via editor**: nombre `correo`, pegar `supabase/functions/correo/index.ts`, agregar al lado `recordatorio.js` y `bienvenida.js`, y desplegar.
 3. **Edge Functions → Secrets**: `RESEND_API_KEY`, `CORREO_REMITENTE` (ej. `Avisos <avisos@vetlosandes.cl>`) y `CRON_SECRET` (una clave larga inventada).
 4. **Database → Extensions**: activar `pg_cron` y `pg_net`. Luego en SQL Editor pegar `supabase/cron.sql` reemplazando `TU-PROYECTO` y `TU_CRON_SECRET`.
 
@@ -128,4 +128,5 @@ Las recetas y órdenes no se informan al SII (solo boletas y facturas). Próximo
 - `config.js`: conexión a Supabase y nombre del producto.
 - `sw.js`, `manifest.webmanifest`, `iconos/`: instalación y uso sin señal.
 - `vendor/`: librerías incluidas (Supabase 2.120.1, jsPDF 4.2.1, qrcode 1.5.4).
+- `manuales/`: los PDF del correo de bienvenida. Salen de `instrucciones.js` con `node manuales/generar.mjs`: córrelo cada vez que cambien las instrucciones.
 - `supabase/esquema.sql`: tablas y permisos. `supabase/functions/correo/index.ts`: envío de correos. `supabase/functions/bianca/index.ts`: preguntas libres de Bianca con IA. `supabase/cron.sql`: recordatorios cada 15 min. `supabase/reservas-apps-script.gs`: reservas de vetlosandes.cl.

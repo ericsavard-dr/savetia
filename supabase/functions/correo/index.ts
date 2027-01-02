@@ -6,7 +6,8 @@
 //    La llama la app con la sesión del usuario. Responde a: savetia.app@gmail.com.
 // Variables (Edge Functions > Secrets): RESEND_API_KEY, CORREO_REMITENTE ("Agenda Vet <avisos@tudominio.cl>"), CRON_SECRET.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { correoCita } from './recordatorio.js';
+import { correoCita, correoVacuna } from './recordatorio.js';
+import { MANUALES, CONTACTO_SAVETIA, correoBienvenida } from './bienvenida.js';
 
 const URL_SB = Deno.env.get('SUPABASE_URL')!;
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -112,11 +113,7 @@ async function recordatorios() {
     const p = v.paciente || {}, t = p.tutor || {};
     try {
       if (!p.fallecido && correoOk(t.correo)) {
-        const que = v.tipo === 'Vacuna' ? `la vacuna ${v.producto}` : `el ${String(v.tipo).toLowerCase()} (${v.producto})`;
-        await enviar({ para: [t.correo], nombre: cl.nombre, responder: cl.correo,
-          asunto: `Recordatorio: ${p.nombre || 'tu mascota'} tiene ${v.tipo === 'Vacuna' ? 'vacuna' : 'dosis'} mañana`,
-          texto: `Hola${t.nombre ? ' ' + t.nombre : ''},\n\nTe recordamos que mañana a ${p.nombre || 'tu mascota'} le corresponde ${que}.\n\n` +
-            `Escríbenos para reservar tu hora${cl.telefono ? ' al ' + cl.telefono : ''}.` + pie(cl) });
+        await enviar({ para: [t.correo], nombre: cl.nombre, responder: cl.correo, ...correoVacuna({ v, p, t, cl, app: APP, pie: pie(cl) }) });
         enviados++;
       }
       await admin.from('vacunas').update({ recordatorio_enviado: ahora.toISOString() }).eq('id', v.id);
@@ -127,40 +124,6 @@ async function recordatorios() {
 
 // ===== Manual de bienvenida según el tipo de cuenta =====
 const APP = 'https://ericsavard-dr.github.io/savetia/';
-const CONTACTO_SAVETIA = 'savetia.app@gmail.com';
-const MANUALES: Record<string, { archivo: string; titulo: string; nivel: string; texto: string }> = {
-  admin: { archivo: 'manual-administrador.pdf', titulo: 'Manual del Administrador', nivel: 'Administrador',
-    texto: 'Ya tienes tu clínica en SaVetia. Te enviamos el manual para configurarla y sacarle partido: equipo, agenda, precios, cobros y más.' },
-  veterinario: { archivo: 'manual-veterinario.pdf', titulo: 'Manual del Veterinario', nivel: 'Veterinario',
-    texto: 'Ya eres parte del equipo de tu clínica en SaVetia. Te enviamos el manual para atender, registrar consultas y firmar recetas.' },
-  recepcion: { archivo: 'manual-recepcion.pdf', titulo: 'Manual de Recepción', nivel: 'Recepción',
-    texto: 'Ya eres parte del equipo de tu clínica en SaVetia. Te enviamos el manual para agendar, registrar pacientes y cobrar.' },
-  tutor: { archivo: 'manual-tutor.pdf', titulo: 'Manual del Tutor', nivel: 'Tutor',
-    texto: 'Ya tienes tu portal de SaVetia. Te enviamos el manual para ver a tus mascotas, sus vacunas, pedir horas y hablar con Bianca.' },
-  vendedor: { archivo: 'manual-dueno.pdf', titulo: 'Manual del Dueño de SaVetia', nivel: 'Dueño de SaVetia',
-    texto: 'Tu cuenta tiene el Panel del vendedor. Te enviamos el manual para administrar clínicas y planes.' }
-};
-const escHtml = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-function correoBienvenida(m: typeof MANUALES[string], nombre: string, clinica: string) {
-  const saludo = `Hola${nombre ? ' ' + nombre : ''}:`;
-  const html = `<div style="background:#f3faf9;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#34323d">
-  <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dcf3ee">
-    <div style="background:linear-gradient(135deg,#2ab7c4,#1b93b3 45%,#16607e);padding:22px 24px;text-align:center">
-      <img src="${APP}iconos/icono-192.png" width="64" height="64" alt="SaVetia" style="border-radius:14px;background:#fff">
-      <div style="color:#fff;font-size:22px;font-weight:bold;margin-top:8px">SaVetia</div>
-      <div style="color:#dff6f8;font-size:12px;letter-spacing:2px">ADMINISTRACIÓN VETERINARIA</div></div>
-    <div style="padding:24px">
-      <p style="font-size:16px;margin:0 0 12px">${escHtml(saludo)}</p>
-      <p style="line-height:1.55;margin:0 0 12px">${escHtml(m.texto)}${clinica ? ` Clínica: <b>${escHtml(clinica)}</b>.` : ''}</p>
-      <p style="margin:0 0 18px"><span style="background:#eef8fb;color:#16607e;border-radius:99px;padding:4px 10px;font-size:13px;font-weight:bold">Tipo de cuenta: ${escHtml(m.nivel)}</span></p>
-      <p style="line-height:1.55;margin:0 0 20px">Adjuntamos el <b>${escHtml(m.titulo)}</b> en PDF. Las mismas instrucciones están dentro de la app, en ${m.nivel === 'Tutor' ? '<b>Ayuda</b>' : '<b>Instrucciones</b>'}.</p>
-      <p style="text-align:center;margin:0 0 22px"><a href="${APP}" style="background:#16607e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;display:inline-block">Abrir SaVetia</a></p>
-      <p style="font-size:13px;color:#75717f;line-height:1.5;margin:0">¿Dudas? Responde este correo o escribe a ${CONTACTO_SAVETIA}.</p></div>
-    <div style="background:#f8f4ee;color:#75717f;font-size:11px;text-align:center;padding:12px">SaVetia · Recibes este correo porque se creó tu cuenta en SaVetia.</div>
-  </div></div>`;
-  const texto = `${saludo}\n\n${m.texto}${clinica ? ' Clínica: ' + clinica + '.' : ''}\nTipo de cuenta: ${m.nivel}.\n\nAdjuntamos el ${m.titulo} en PDF. Abre SaVetia: ${APP}\n\n¿Dudas? Escribe a ${CONTACTO_SAVETIA}.`;
-  return { html, texto };
-}
 async function bienvenida(req: Request) {
   const token = req.headers.get('Authorization') || '';
   const usuario = createClient(URL_SB, ANON, { global: { headers: { Authorization: token } }, auth: { persistSession: false } });
@@ -191,9 +154,8 @@ async function bienvenida(req: Request) {
     if (!pdf.ok) throw new Error('Manual no disponible: ' + pdf.status);
     const bytes = new Uint8Array(await pdf.arrayBuffer());
     let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    const { html, texto } = correoBienvenida(m, (perfil.nombre || '').split(' ')[0], clinica);
-    await enviar({ para: [user.email], nombre: 'SaVetia', responder: CONTACTO_SAVETIA, asunto: `Bienvenido a SaVetia · ${m.titulo}`,
-      texto, html, adjunto: { nombre: m.archivo.replace('.pdf', '-savetia.pdf'), base64: btoa(bin) } });
+    const { asunto, html, texto } = correoBienvenida(tipo, (perfil.nombre || '').split(' ')[0], clinica, APP);
+    await enviar({ para: [user.email], nombre: 'SaVetia', responder: CONTACTO_SAVETIA, asunto, texto, html, adjunto: { nombre: m.archivo.replace('.pdf', '-savetia.pdf'), base64: btoa(bin) } });
   } catch (e) {
     await admin.from('perfiles').update({ manual_enviado: perfil.manual_enviado, manual_enviado_en: perfil.manual_enviado_en }).eq('id', user.id);
     throw e;
