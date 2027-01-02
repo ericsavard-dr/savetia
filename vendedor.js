@@ -4,7 +4,7 @@ import { htmlInstrucciones } from './instrucciones.js';
 import { MOSTRAR_PLANES } from './config.js';
 import { codigoTransferencia } from './suscripcion.js';
 import { htmlOpiniones, descargarOpiniones } from './opiniones.js';
-import { ORDEN as PLANES, PRUEBA_COMPLETA, PRUEBA_PILOTO, enPruebaCompleta, PERIODOS, precioMes, totalPeriodo } from './planes.js';
+import { ORDEN as PLANES, PRUEBA_COMPLETA, PRUEBA_PILOTO, enPruebaCompleta, PERIODOS, precioMes, totalPeriodo, netoDe } from './planes.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = n => Number(n || 0).toLocaleString('es-CL');
 // Las fechas sin hora (plan_hasta) se leen a mediodía: solas se toman en hora de Londres y en Chile caen el día anterior.
@@ -66,7 +66,7 @@ export async function abrirPanelVendedor($app, opciones) {
     const cl = m.clinicas.filter(c => !fuera.has(c.id)), idas = m.clinicas.filter(c => fuera.has(c.id));   // las caducadas no cuentan ni aparecen arriba
     const suma = k => cl.reduce((s, c) => s + Number(c[k] || 0), 0);
     const pagando = cl.filter(c => c.plan && c.plan !== 'Prueba' && !enPrueba(c));
-    const ingreso = pagando.reduce((s, c) => s + precioMes(c.plan, 1), 0);
+    const ingreso = pagando.reduce((s, c) => s + netoDe(precioMes(c.plan, 1)), 0);
     const activas = cl.filter(c => salud(c)[0] === 'activa').length;
     const porVencer = cl.filter(c => c.plan_hasta && (finDe(c.plan_hasta) - Date.now()) / 864e5 <= 15);
     const totalMes = MESES().map((_, i) => cl.reduce((s, c) => s + Number(c.consultas_mes?.[i] || 0), 0));
@@ -82,7 +82,7 @@ export async function abrirPanelVendedor($app, opciones) {
         <button class="btn sec" id="v-actualizar" title="Volver a cargar logos y datos de las clínicas">Actualizar</button>${opciones.irClinica ? '<button class="btn sec" id="ir-clinica">Ir a mi clínica</button>' : ''}${opciones.cambiarClave ? '<button class="btn sec" id="v-clave">Cambiar contraseña</button>' : ''}<button class="btn sec" id="v-ayuda">Instrucciones</button><button class="btn sec" id="salir">Salir</button></header>
       <section class="v-kpis">
         ${[['Clínicas', num(cl.length), `${activas} activas esta semana`],
-           ['Pagando', num(pagando.length), `$${num(ingreso)} al mes (referencial)`],
+           ['Pagando', num(pagando.length), `$${num(ingreso)} al mes sin IVA (referencial)`],
            ['Consultas · 30 días', num(suma('consultas_30')), `${num(suma('pacientes'))} pacientes en total`],
            ['Citas · 30 días', num(citasTot), citasTot ? `${Math.round(webTot / citasTot * 100)}% reservadas por la web` : 'sin citas'],
            ['Recetas y órdenes · 30 días', num(suma('documentos_30')), 'firmadas'],
@@ -209,7 +209,7 @@ export async function abrirPanelVendedor($app, opciones) {
     const precio = () => { const pl = fp.plan.value, m = Number(fp.meses.value), completa = pruebaDe(pl);
       fp.meses.closest('label').hidden = completa; fp.hasta.required = !!completa;
       if (completa) { d.querySelector('#v-precio').textContent = `Todas las funciones, hasta ${completa.veterinarios} veterinarios y ${completa.pacientes} pacientes. Sin cobro. Al terminar vuelve a la prueba básica y los datos se mantienen.`; return; }
-      d.querySelector('#v-precio').textContent = pl === 'Prueba' ? 'La prueba gratis no tiene costo.' : m ? `${pl} ${PERIODOS.find(x => x.meses === m).nombre.toLowerCase()}: $${num(precioMes(pl, m))} + IVA al mes · total $${num(totalPeriodo(pl, m))} + IVA.` : `${pl}: desde $${num(precioMes(pl, 12))} + IVA al mes (anual) hasta $${num(precioMes(pl, 1))} (mensual).`; };
+      d.querySelector('#v-precio').textContent = pl === 'Prueba' ? 'La prueba gratis no tiene costo.' : m ? `${pl} ${PERIODOS.find(x => x.meses === m).nombre.toLowerCase()}: $${num(precioMes(pl, m))} al mes · total $${num(totalPeriodo(pl, m))}, IVA incluido.` : `${pl}: desde $${num(precioMes(pl, 12))} al mes (anual) hasta $${num(precioMes(pl, 1))} (mensual), IVA incluido.`; };
     fp.meses.onchange = () => { const m = Number(fp.meses.value); if (m) { const base = fp.hasta.value && new Date(fp.hasta.value + 'T12:00') > new Date() ? new Date(fp.hasta.value + 'T12:00') : new Date(); base.setMonth(base.getMonth() + m); fp.hasta.value = base.toISOString().slice(0, 10); } precio(); };
     fp.plan.onchange = () => {
       if (pruebaDe(fp.plan.value) && !enPrueba(c)) { const x = new Date(); x.setDate(x.getDate() + PRUEBA_COMPLETA.dias); fp.hasta.value = x.toLocaleDateString('sv-SE'); }

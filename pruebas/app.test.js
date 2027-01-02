@@ -19,6 +19,26 @@ test('los precios de planes.js y de la función pagos son iguales', async () => 
   for (const p in PRECIO_MES) assert.equal(PRECIO_MES[p][1], PRECIO[p]);
 });
 
+test('los planes cobran el precio publicado con IVA incluido, igual en la app y en la función pagos', async () => {
+  const { PRECIO_MES, aPagar, fijarDescuento } = await import(copiaModulos() + '/planes.js');
+  assert.deepEqual(Object.values(PRECIO_MES).map(x => x[1]), [17990, 25990, 29990]);
+  const ts = leer('supabase/functions/pagos/index.ts'), cuerpo = ts.match(/function precioDe\([^)]*\) \{([\s\S]*?)\n\}/)[1];
+  const neto = ts.match(/const netoDe = \(total: number\) => (.*);/)[1];
+  const servidor = new Function('precio', 'meses', 'conDescuento', `const netoDe = total => ${neto};${cuerpo}`);
+  try {
+    for (const quedan of [0, 1, 2, 3]) {
+      fijarDescuento(quedan);
+      for (const plan in PRECIO_MES) for (const meses of [1, 3, 6, 12]) {
+        const precio = PRECIO_MES[plan][meses], a = aPagar(plan, meses), s = servidor(precio, meses, quedan);
+        assert.deepEqual([a.neto, a.total, a.siempre, a.cobros], [s.neto, s.total, s.siempre, s.cobros]);
+        assert.equal(a.siempre, precio * meses);
+        assert.equal(a.total, precio * meses - precio * Math.min(quedan, meses) / 10);
+        assert.ok(Math.abs((a.total - a.neto) - a.neto * 0.19) < 1, 'el IVA no corresponde al 19% del neto');
+      }
+    }
+  } finally { fijarDescuento(0); }
+});
+
 test('Caja: dos personas en la misma cuenta no se borran lo anotado', async () => {
   const { juntar } = await import(copiaModulos() + '/cuentas.js');
   const item = (id, precio) => ({ id, cantidad: 1, precio }), base = { id: 'c', items: [item('a', 1000)], pagos: [], estado: 'abierta' };

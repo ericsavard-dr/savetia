@@ -26,18 +26,21 @@ const CORREOS_PRUEBA = (Deno.env.get('PAGOS_PRUEBA_CORREOS') || '').toLowerCase(
 const APP = 'https://ericsavard-dr.github.io/savetia/';
 const CORREO = 'savetia.app@gmail.com';
 
-// Igual que planes.js (precio por mes, neto). El servidor manda: si cambian aquí, cambiarlos también allá.
+// Igual que planes.js (precio por mes, con IVA incluido). El servidor manda: si cambian aquí, cambiarlos también allá.
 const PRECIO_MES: Record<string, Record<number, number>> = {
-  'Básico': { 1: 16990, 3: 16790, 6: 16490, 12: 15290 },
-  'Profesional': { 1: 21290, 3: 20790, 6: 18990, 12: 18490 },
-  'Clínica plus': { 1: 24990, 3: 24690, 6: 23990, 12: 22990 }
+  'Básico': { 1: 17990, 3: 17790, 6: 17490, 12: 16490 },
+  'Profesional': { 1: 25990, 3: 25490, 6: 22990, 12: 21990 },
+  'Clínica plus': { 1: 29990, 3: 29990, 6: 29990, 12: 28990 }
 };
 const PERIODO: Record<number, string> = { 1: 'mensual', 3: 'trimestral', 6: 'semestral', 12: 'anual' };
 
+// El neto sale del total con IVA. Igual que netoDe en planes.js.
+const netoDe = (total: number) => Math.round(total / 1.19);
+
 // 10% menos en los meses que correspondan (meses_con_descuento, supabase/pagos.sql). Igual que aPagar en planes.js.
 function precioDe(precio: number, meses: number, conDescuento: number) {
-  const lista = precio * meses, neto = lista - Math.round(precio * Math.min(conDescuento, meses) / 10);
-  return { lista, neto, total: Math.round(neto * 1.19), siempre: Math.round(lista * 1.19), cobros: neto === lista ? 0 : meses === 1 ? conDescuento : 1 };
+  const lista = precio * meses, total = lista - Math.round(precio * Math.min(conDescuento, meses) / 10);
+  return { neto: netoDe(total), total, siempre: lista, cobros: total === lista ? 0 : meses === 1 ? conDescuento : 1 };
 }
 async function descuentoDe(clinica: string) {
   const { data, error } = await admin.rpc('meses_con_descuento', { p_clinica: clinica });
@@ -78,14 +81,14 @@ async function crear(req: Request, cuerpo: any) {
   const plan = String(cuerpo.plan || ''), meses = Number(cuerpo.meses), precio = PRECIO_MES[plan]?.[meses];
   if (!precio) return falla('Plan o período no válido.', 400);
   if (!cuerpo.condiciones) return falla('Falta aceptar las condiciones del pago.', 400);
-  const { lista, neto, total, siempre, cobros } = precioDe(precio, meses, await descuentoDe(yo.clinica));
+  const { neto, total, siempre, cobros } = precioDe(precio, meses, await descuentoDe(yo.clinica));
   // Si la app quedó con precios antiguos, no se cobra algo distinto de lo que la persona vio.
   if (Number(cuerpo.total) !== total) return falla('Los precios cambiaron. Cierra y vuelve a abrir la app para verlos.', 409);
   const { data: clinica, error: e1 } = await admin.from('clinicas').select('plan, plan_hasta').eq('id', yo.clinica).single();
   if (e1) throw e1;
   if (clinica.plan !== 'Prueba' && !clinica.plan_hasta) return falla('Tu plan no tiene fecha de término: no necesitas pagar.', 409);
   const datos = { clinica_id: yo.clinica, usuario: yo.id, plan, meses, prueba: PRUEBA, condiciones: String(cuerpo.condiciones).slice(0, 40) };
-  if (medio === 'mercadopago') return await suscribir(yo.correo, { ...datos, neto: lista, total: siempre, cobros_desc: cobros, ...(cobros ? { neto_desc: neto, total_desc: total } : {}) });
+  if (medio === 'mercadopago') return await suscribir(yo.correo, { ...datos, neto: netoDe(siempre), total: siempre, cobros_desc: cobros, ...(cobros ? { neto_desc: neto, total_desc: total } : {}) });
   const { data: ya } = await admin.from('pagos').select('id').eq('clinica_id', yo.clinica).eq('medio', 'transferencia').eq('estado', 'pendiente').limit(1);
   if (ya?.length) return falla('Ya tienes una transferencia por confirmar. Si elegiste mal, descártala en Tu suscripción y elige de nuevo.', 409);
   const { error } = await admin.from('pagos').insert({ ...datos, neto, total, medio });

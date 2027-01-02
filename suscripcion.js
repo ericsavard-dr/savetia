@@ -44,8 +44,8 @@ export function crearSuscripcion(h) {
     const { lista, descuento, neto, total, siempre, cobros } = aPagar(plan, meses), periodo = PERIODOS.find(x => x.meses === meses), c = h.clinica;
     const quedan = c.plan !== 'Prueba' && c.plan_hasta && diasPara(c.plan_hasta) > 0;
     dialogo(`<h2>Confirma tu suscripción</h2>
-      <div class="tarjeta resumen-pago"><p><span>Plan ${esc(plan)} · ${periodo.corto}</span><span>${pesos(lista)}</span></p>${descuento ? `<p class="ahorro"><span>Tu 10% por opinar${meses > 3 ? ' (primeros meses)' : ''}</span><span>-${pesos(descuento)}</span></p>` : ''}<p><span>IVA (19%)</span><span>${pesos(total - neto)}</span></p>
-        <p class="total"><span>Total a pagar hoy</span><span>${pesos(total)}</span></p></div>
+      <div class="tarjeta resumen-pago"><p><span>Plan ${esc(plan)} · ${periodo.corto}</span><span>${pesos(lista)}</span></p>${descuento ? `<p class="ahorro"><span>Tu 10% por opinar${meses > 3 ? ' (primeros meses)' : ''}</span><span>-${pesos(descuento)}</span></p>` : ''}
+        <p class="total"><span>Total a pagar hoy</span><span>${pesos(total)}</span></p><p class="sutil"><span>IVA incluido (19%)</span><span>${pesos(total - neto)}</span></p></div>
       <form id="f-pago"><fieldset class="medios"><legend>¿Cómo quieres pagar?</legend>${medios.map(m => `<label><input type="radio" name="medio" value="${m}" required><span><b>${MEDIOS[m][0]}</b><span class="sutil">${MEDIOS[m][1]}</span></span></label>`).join('')}</fieldset>
       <ul class="condiciones">
         <li data-si="transferencia">Pagas ${meses === 1 ? 'un mes' : meses + ' meses'}. En el paso siguiente ves los datos de la cuenta y un código para el comentario. Tu plan se activa cuando confirmemos que llegó, no de inmediato.</li>
@@ -138,7 +138,7 @@ export function crearSuscripcion(h) {
         <p class="sutil">${p === 'Prueba' ? 'Incluye ' + RESUMEN.Prueba.join(', ').toLowerCase() + '. ' : ''}Tus datos se mantienen al cambiar de plan.</p></div>
       ${renueva ? tarjetaRenovacion(renueva) : ''}
       <div id="por-transferir"></div>
-      ${visible() ? tarjetasPlanes(completa ? null : p, necesario, c, 12, !!medios.length) : ''}
+      ${visible() ? tarjetasPlanes(completa ? null : p, necesario, c, 1, !!medios.length) : ''}
       <div id="mis-pagos"></div>
       ${demo ? `<h2>Modo prueba</h2><label style="max-width:320px">Ver la app como si la clínica tuviera el plan<select id="plan-demo">${ORDEN.map(x => `<option${x === p ? ' selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}`;
     activarPeriodos(el, completa ? null : p, necesario, c);
